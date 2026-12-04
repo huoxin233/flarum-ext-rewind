@@ -47,7 +47,7 @@ return [
         ->command(Console\GenerateCommand::class)
         ->schedule(Console\GenerateCommand::class, function (Event $event): void {
             $event->daily();
-        }, ['--automatic' => true])
+        }, ['--automatic'])
         ->command(Console\GenerateCommunitySnapshotCommand::class)
         ->command(Console\GenerateUserSnapshotsCommand::class),
 
