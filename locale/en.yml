@@ -124,8 +124,10 @@ huseyinfiliz-rewind:
       editor_tip: "Tip: Press Ctrl+S / Cmd+S to save. Press Tab to indent (4 spaces)."
       view_variables: Available Blade Variables & Cheatsheet
       assets_title: Template Images
-      assets_help: "Upload images (PNG, JPG, GIF, WEBP, up to 5 MB) for custom Blade templates without SSH access. Files are saved to public/assets/rewind/."
+      assets_help: "Upload images (PNG, JPG, GIF, WEBP, up to 5 MB) for custom Blade templates without SSH access. Files are saved to public/assets/rewind/, and nested folders uploaded here or via SSH appear as folders below."
+      assets_folder_placeholder: "Folder (optional, e.g. 2026/badges)"
       assets_upload: Upload Image
+      assets_upload_to_folder: Upload into this folder
       assets_empty: No images uploaded yet.
       assets_uploaded_success: Image uploaded successfully.
       assets_deleted_success: Image deleted successfully.

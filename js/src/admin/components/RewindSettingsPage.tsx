@@ -35,10 +35,20 @@ type CustomVariableGroup = {
 };
 
 type RewindAsset = {
+  path: string;
+  folder: string;
   filename: string;
   url: string;
   size: number;
   modifiedAt: string;
+};
+
+type AssetFolderNode = {
+  name: string;
+  fullPath: string;
+  assets: RewindAsset[];
+  children: AssetFolderNode[];
+  totalCount: number;
 };
 
 const USER_SLIDE_SECTIONS: SlideSection[] = [
@@ -109,6 +119,8 @@ export default class RewindSettingsPage extends ExtensionPage {
   private loadingAssets: boolean = false;
   private uploadingAsset: boolean = false;
   private deletingAsset: string | null = null;
+  private uploadAssetFolder: string = '';
+  private expandedAssetFolders: Set<string> = new Set();
   private assetInputEl: HTMLInputElement | null = null;
   private savingYearLock: number | null = null;
 
@@ -168,6 +180,9 @@ export default class RewindSettingsPage extends ExtensionPage {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      if (this.uploadAssetFolder.trim()) {
+        formData.append('folder', this.uploadAssetFolder.trim());
+      }
 
       const response = await app.request<{ asset: RewindAsset }>({
         method: 'POST',
@@ -177,7 +192,10 @@ export default class RewindSettingsPage extends ExtensionPage {
       });
 
       if (response && response.asset) {
-        this.assets = [response.asset, ...this.assets.filter((a) => a.filename !== response.asset.filename)];
+        this.assets = [response.asset, ...this.assets.filter((a) => a.path !== response.asset.path)];
+        if (response.asset.folder) {
+          this.expandFolderAncestors(response.asset.folder);
+        }
         app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_uploaded_success'));
       }
     } catch {
@@ -195,25 +213,27 @@ export default class RewindSettingsPage extends ExtensionPage {
     if (this.deletingAsset) return;
 
     const rawMessage = app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_delete_confirm', {
-      filename: asset.filename,
+      filename: asset.path || asset.filename,
     });
     let confirmMessage = extractText(rawMessage);
     if (!confirmMessage || confirmMessage.includes('{filename}')) {
-      confirmMessage = `Delete uploaded image ${asset.filename}?`;
+      confirmMessage = `Delete uploaded image ${asset.path || asset.filename}?`;
     }
     if (!confirm(confirmMessage)) {
       return;
     }
 
-    this.deletingAsset = asset.filename;
+    const assetKey = asset.path || asset.filename;
+    this.deletingAsset = assetKey;
     m.redraw();
 
     try {
       await app.request({
         method: 'DELETE',
-        url: `${app.forum.attribute('apiUrl')}/rewind-assets/${encodeURIComponent(asset.filename)}`,
+        url: `${app.forum.attribute('apiUrl')}/rewind-assets`,
+        params: { path: assetKey },
       });
-      this.assets = this.assets.filter((a) => a.filename !== asset.filename);
+      this.assets = this.assets.filter((a) => (a.path || a.filename) !== assetKey);
       app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_deleted_success'));
     } catch {
       // Handled by Flarum's default request error handler
@@ -221,6 +241,88 @@ export default class RewindSettingsPage extends ExtensionPage {
       this.deletingAsset = null;
       m.redraw();
     }
+  }
+
+  expandFolderAncestors(folderPath: string) {
+    const parts = folderPath.split('/').filter(Boolean);
+    let current = '';
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      this.expandedAssetFolders.add(current);
+    }
+  }
+
+  toggleAssetFolder(folderPath: string) {
+    if (this.expandedAssetFolders.has(folderPath)) {
+      this.expandedAssetFolders.delete(folderPath);
+    } else {
+      this.expandedAssetFolders.add(folderPath);
+    }
+  }
+
+  triggerUploadToFolder(folderPath: string) {
+    this.uploadAssetFolder = folderPath;
+    this.assetInputEl?.click();
+  }
+
+  buildAssetTree(): { rootAssets: RewindAsset[]; folders: AssetFolderNode[]; folderPaths: string[] } {
+    const rootAssets: RewindAsset[] = [];
+    const nodeMap = new Map<string, AssetFolderNode>();
+    const topFolders: AssetFolderNode[] = [];
+
+    const ensureNode = (fullPath: string): AssetFolderNode => {
+      const existing = nodeMap.get(fullPath);
+      if (existing) return existing;
+
+      const parts = fullPath.split('/');
+      const name = parts[parts.length - 1];
+      const node: AssetFolderNode = {
+        name,
+        fullPath,
+        assets: [],
+        children: [],
+        totalCount: 0,
+      };
+      nodeMap.set(fullPath, node);
+
+      if (parts.length === 1) {
+        topFolders.push(node);
+      } else {
+        const parentPath = parts.slice(0, -1).join('/');
+        const parent = ensureNode(parentPath);
+        parent.children.push(node);
+      }
+
+      return node;
+    };
+
+    for (const asset of this.assets) {
+      const folder = asset.folder || '';
+      if (!folder) {
+        rootAssets.push(asset);
+      } else {
+        const node = ensureNode(folder);
+        node.assets.push(asset);
+      }
+    }
+
+    const sortAndCount = (node: AssetFolderNode): number => {
+      node.children.sort((a, b) => a.name.localeCompare(b.name));
+      let count = node.assets.length;
+      for (const child of node.children) {
+        count += sortAndCount(child);
+      }
+      node.totalCount = count;
+      return count;
+    };
+
+    topFolders.sort((a, b) => a.name.localeCompare(b.name));
+    for (const top of topFolders) {
+      sortAndCount(top);
+    }
+
+    const folderPaths = Array.from(nodeMap.keys()).sort((a, b) => a.localeCompare(b));
+    return { rootAssets, folders: topFolders, folderPaths };
   }
 
   activeYear(): number {
@@ -1134,6 +1236,8 @@ export default class RewindSettingsPage extends ExtensionPage {
   }
 
   renderAssetsSection(compact = false): Mithril.Children {
+    const { rootAssets, folders, folderPaths } = this.buildAssetTree();
+
     return (
       <div className={compact ? '' : 'Form-group'}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -1148,7 +1252,22 @@ export default class RewindSettingsPage extends ExtensionPage {
               {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_help')}
             </p>
           </div>
-          <div>
+          <div className="RewindSettings-assetUploadBar">
+            <input
+              type="text"
+              className="FormControl RewindSettings-assetFolderInput"
+              list="rewind-asset-folders"
+              value={this.uploadAssetFolder}
+              placeholder={extractText(app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_folder_placeholder'))}
+              oninput={(e: Event) => {
+                this.uploadAssetFolder = (e.target as HTMLInputElement).value;
+              }}
+            />
+            <datalist id="rewind-asset-folders">
+              {folderPaths.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
             <input
               type="file"
               accept="image/png,image/jpeg,image/gif,image/webp"
@@ -1189,37 +1308,77 @@ export default class RewindSettingsPage extends ExtensionPage {
             {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_empty')}
           </p>
         ) : (
-          <div className="RewindSettings-assetsGrid">
-            {this.assets.map((asset) => (
-              <div className="RewindSettings-assetCard" key={asset.filename}>
-                <div className="RewindSettings-assetPreview">
-                  <img src={asset.url} alt={asset.filename} loading="lazy" />
-                </div>
-                <div className="RewindSettings-assetInfo">
-                  <div className="RewindSettings-assetName" title={asset.filename}>
-                    {asset.filename}
-                  </div>
-                  <div className="helpText" style={{ margin: 0 }}>
-                    {formatBytes(asset.size)}
-                  </div>
-                  <div className="RewindSettings-assetActions">
-                    <Button type="button" className="Button" icon="fas fa-copy" onclick={() => this.copyToClipboard(asset.url)}>
-                      {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_copy_url')}
-                    </Button>
-                    <Button
-                      type="button"
-                      className="Button Button--danger"
-                      icon="fas fa-trash"
-                      loading={this.deletingAsset === asset.filename}
-                      disabled={this.deletingAsset !== null}
-                      onclick={() => this.deleteAsset(asset)}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div className="RewindSettings-assetTree">
+            {rootAssets.length > 0 && <div className="RewindSettings-assetsGrid">{rootAssets.map((asset) => this.renderAssetCard(asset))}</div>}
+            {folders.map((folderNode) => this.renderAssetFolderNode(folderNode))}
           </div>
         )}
+      </div>
+    );
+  }
+
+  renderAssetFolderNode(node: AssetFolderNode): Mithril.Children {
+    const isExpanded = this.expandedAssetFolders.has(node.fullPath);
+
+    return (
+      <div className="RewindSettings-assetFolder" key={node.fullPath}>
+        <div className="RewindSettings-assetFolderHeader" onclick={() => this.toggleAssetFolder(node.fullPath)}>
+          <div className="RewindSettings-assetFolderTitle">
+            <i className={'fas ' + (isExpanded ? 'fa-chevron-down' : 'fa-chevron-right')} />
+            <i className={'fas ' + (isExpanded ? 'fa-folder-open' : 'fa-folder') + ' RewindSettings-assetFolderIcon'} />
+            <span className="RewindSettings-assetFolderName">{node.name}</span>
+            <span className="RewindSettings-assetFolderCount">{node.totalCount}</span>
+          </div>
+          <Button
+            type="button"
+            className="Button Button--link"
+            icon="fas fa-plus"
+            title={extractText(app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_upload_to_folder'))}
+            onclick={(e: Event) => {
+              e.stopPropagation();
+              this.triggerUploadToFolder(node.fullPath);
+            }}
+          />
+        </div>
+        {isExpanded && (
+          <div className="RewindSettings-assetFolderBody">
+            {node.children.map((child) => this.renderAssetFolderNode(child))}
+            {node.assets.length > 0 && <div className="RewindSettings-assetsGrid">{node.assets.map((asset) => this.renderAssetCard(asset))}</div>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  renderAssetCard(asset: RewindAsset): Mithril.Children {
+    const assetKey = asset.path || asset.filename;
+
+    return (
+      <div className="RewindSettings-assetCard" key={assetKey}>
+        <div className="RewindSettings-assetPreview">
+          <img src={asset.url} alt={asset.filename} loading="lazy" />
+        </div>
+        <div className="RewindSettings-assetInfo">
+          <div className="RewindSettings-assetName" title={assetKey}>
+            {asset.filename}
+          </div>
+          <div className="helpText" style={{ margin: 0 }}>
+            {formatBytes(asset.size)}
+          </div>
+          <div className="RewindSettings-assetActions">
+            <Button type="button" className="Button" icon="fas fa-copy" onclick={() => this.copyToClipboard(asset.url)}>
+              {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_copy_url')}
+            </Button>
+            <Button
+              type="button"
+              className="Button Button--danger"
+              icon="fas fa-trash"
+              loading={this.deletingAsset === assetKey}
+              disabled={this.deletingAsset !== null}
+              onclick={() => this.deleteAsset(asset)}
+            />
+          </div>
+        </div>
       </div>
     );
   }

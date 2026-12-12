@@ -115,8 +115,29 @@ class AssetManagementTest extends TestCase
         $uploadBody = json_decode((string) $uploadResponse->getBody(), true);
         $asset = $uploadBody['asset'];
         $this->assertSame('hero-banner.png', $asset['filename']);
+        $this->assertSame('', $asset['folder']);
+        $this->assertSame('hero-banner.png', $asset['path']);
         $this->assertStringContainsString('/assets/rewind/hero-banner.png', $asset['url']);
-        $this->createdDiskPaths[] = 'rewind/'.$asset['filename'];
+        $this->createdDiskPaths[] = 'rewind/'.$asset['path'];
+
+        // Upload into nested folder
+        $nestedResponse = $this->send(
+            $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withParsedBody(['folder' => '2026/Badges'])
+                ->withUploadedFiles(['file' => $this->makeUploadedFile($this->tinyPngBytes(), 'Gold Star.png')])
+        );
+        $this->assertEquals(201, $nestedResponse->getStatusCode());
+        $nestedAsset = json_decode((string) $nestedResponse->getBody(), true)['asset'];
+        $this->assertSame('2026/badges', $nestedAsset['folder']);
+        $this->assertSame('gold-star.png', $nestedAsset['filename']);
+        $this->assertSame('2026/badges/gold-star.png', $nestedAsset['path']);
+        $this->assertStringContainsString('/assets/rewind/2026/badges/gold-star.png', $nestedAsset['url']);
+        $this->createdDiskPaths[] = 'rewind/'.$nestedAsset['path'];
+
+        // Simulate SSH-uploaded nested folder asset on disk
+        $disk = $this->app()->getContainer()->make(FilesystemFactory::class)->disk('flarum-assets');
+        $disk->put('rewind/ssh-pack/2025/Sticker_01.png', $this->tinyPngBytes());
+        $this->createdDiskPaths[] = 'rewind/ssh-pack/2025/Sticker_01.png';
 
         // Duplicate filename should not overwrite existing file
         $dupResponse = $this->send(
@@ -127,20 +148,45 @@ class AssetManagementTest extends TestCase
         $dupBody = json_decode((string) $dupResponse->getBody(), true);
         $this->assertNotSame('hero-banner.png', $dupBody['asset']['filename']);
         $this->assertStringStartsWith('hero-banner-', $dupBody['asset']['filename']);
-        $this->createdDiskPaths[] = 'rewind/'.$dupBody['asset']['filename'];
+        $this->createdDiskPaths[] = 'rewind/'.$dupBody['asset']['path'];
 
         $listResponse = $this->send($this->request('GET', '/api/rewind-assets', ['authenticatedAs' => 1]));
         $this->assertEquals(200, $listResponse->getStatusCode());
         $listBody = json_decode((string) $listResponse->getBody(), true);
-        $filenames = array_column($listBody['assets'], 'filename');
-        $this->assertContains('hero-banner.png', $filenames);
-        $this->assertContains($dupBody['asset']['filename'], $filenames);
+        $paths = array_column($listBody['assets'], 'path');
+        $this->assertContains('hero-banner.png', $paths);
+        $this->assertContains('2026/badges/gold-star.png', $paths);
+        $this->assertContains('ssh-pack/2025/Sticker_01.png', $paths);
+        $this->assertContains($dupBody['asset']['path'], $paths);
+
+        $deleteNested = $this->send(
+            $this->request('DELETE', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withQueryParams(['path' => '2026/badges/gold-star.png'])
+        );
+        $this->assertEquals(204, $deleteNested->getStatusCode());
 
         $deleteResponse = $this->send($this->request('DELETE', '/api/rewind-assets/hero-banner.png', ['authenticatedAs' => 1]));
         $this->assertEquals(204, $deleteResponse->getStatusCode());
 
         $missingDelete = $this->send($this->request('DELETE', '/api/rewind-assets/hero-banner.png', ['authenticatedAs' => 1]));
         $this->assertEquals(404, $missingDelete->getStatusCode());
+    }
+
+    /** @test */
+    public function upload_and_delete_reject_invalid_folder_paths()
+    {
+        $traversalUpload = $this->send(
+            $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withParsedBody(['folder' => '../escape'])
+                ->withUploadedFiles(['file' => $this->makeUploadedFile($this->tinyPngBytes(), 'banner.png')])
+        );
+        $this->assertEquals(422, $traversalUpload->getStatusCode());
+
+        $traversalDelete = $this->send(
+            $this->request('DELETE', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withQueryParams(['path' => '../secret.png'])
+        );
+        $this->assertEquals(422, $traversalDelete->getStatusCode());
     }
 
     /** @test */

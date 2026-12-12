@@ -897,11 +897,80 @@
   }
 }
 
+.RewindSettings-assetUploadBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.RewindSettings-assetFolderInput {
+  width: 220px;
+}
+
+.RewindSettings-assetTree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.RewindSettings-assetFolder {
+  border: 1px solid var(--control-bg);
+  border-radius: @rw-admin-radius;
+  background: var(--body-bg);
+}
+
+.RewindSettings-assetFolderHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--control-bg);
+  cursor: pointer;
+  user-select: none;
+}
+
+.RewindSettings-assetFolderTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.RewindSettings-assetFolderIcon {
+  color: #f59e0b;
+}
+
+.RewindSettings-assetFolderName {
+  font-family: monospace;
+  word-break: break-all;
+}
+
+.RewindSettings-assetFolderCount {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--body-bg);
+  color: var(--muted-color);
+}
+
+.RewindSettings-assetFolderBody {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 2px solid var(--control-bg);
+  margin-left: 10px;
+}
+
 .RewindSettings-assetsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
-  margin-top: 10px;
 }
 
 .RewindSettings-assetCard {

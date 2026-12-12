@@ -34,10 +34,12 @@ class DeleteAssetController implements RequestHandlerInterface
         RequestUtil::getActor($request)->assertAdmin();
 
         $routeParams = (array) $request->getAttribute('routeParameters', []);
-        $filename = (string) ($routeParams['filename'] ?? '');
+        $queryParams = $request->getQueryParams();
+        $body = $request->getParsedBody();
+        $path = (string) ($queryParams['path'] ?? (is_array($body) ? ($body['path'] ?? '') : '') ?: ($routeParams['filename'] ?? ''));
 
         try {
-            $this->assetManager->deleteAsset($filename);
+            $this->assetManager->deleteAsset($path);
 
             return new EmptyResponse(204);
         } catch (InvalidTemplateException $e) {

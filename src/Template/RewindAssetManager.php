@@ -25,6 +25,7 @@ class RewindAssetManager
 {
     public const DIRECTORY = 'rewind';
     public const MAX_SIZE_BYTES = 5242880; // 5 MB
+    public const MAX_FOLDER_DEPTH = 5;
     public const ALLOWED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
     public const ALLOWED_MIME_TYPES = [
         'image/png',
@@ -54,35 +55,52 @@ class RewindAssetManager
     }
 
     /**
-     * @return list<array{filename: string, url: string, size: int, modifiedAt: string}>
+     * @return list<array{path: string, folder: string, filename: string, url: string, size: int, modifiedAt: string}>
      */
     public function listAssets(): array
     {
         $disk = $this->disk();
 
         try {
-            $files = $disk->files(self::DIRECTORY);
+            $files = $disk->allFiles(self::DIRECTORY);
         } catch (Throwable) {
             return [];
         }
 
         $assets = [];
+        $prefix = self::DIRECTORY.'/';
 
-        foreach ($files as $path) {
-            $filename = basename((string) $path);
-            if (! $this->isValidFilename($filename)) {
+        foreach ($files as $rawPath) {
+            $normalized = str_replace('\\', '/', (string) $rawPath);
+            if (! str_starts_with($normalized, $prefix)) {
                 continue;
             }
 
+            $relativePath = substr($normalized, strlen($prefix));
+            if (! $this->isValidRelativePath($relativePath)) {
+                continue;
+            }
+
+            $parts = explode('/', $relativePath);
+            $filename = array_pop($parts);
+            $folder = implode('/', $parts);
+
             $assets[] = [
+                'path' => $relativePath,
+                'folder' => $folder,
                 'filename' => $filename,
-                'url' => $this->resolveUrl($disk, (string) $path),
-                'size' => (int) $disk->size($path),
-                'modifiedAt' => Carbon::createFromTimestamp((int) $disk->lastModified($path))->toIso8601String(),
+                'url' => $this->resolveUrl($disk, $normalized),
+                'size' => (int) $disk->size($normalized),
+                'modifiedAt' => Carbon::createFromTimestamp((int) $disk->lastModified($normalized))->toIso8601String(),
             ];
         }
 
         usort($assets, function (array $a, array $b) {
+            $folderCompare = strcmp($a['folder'], $b['folder']);
+            if ($folderCompare !== 0) {
+                return $folderCompare;
+            }
+
             $timeCompare = strcmp($b['modifiedAt'], $a['modifiedAt']);
 
             return $timeCompare !== 0 ? $timeCompare : strcmp($a['filename'], $b['filename']);
@@ -92,12 +110,14 @@ class RewindAssetManager
     }
 
     /**
-     * @return array{filename: string, url: string, size: int, modifiedAt: string}
+     * @return array{path: string, folder: string, filename: string, url: string, size: int, modifiedAt: string}
      *
      * @throws InvalidTemplateException
      */
-    public function uploadAsset(UploadedFileInterface $file): array
+    public function uploadAsset(UploadedFileInterface $file, string $folder = ''): array
     {
+        $normalizedFolder = $this->normalizeUploadFolder($folder);
+
         if ($file->getError() !== UPLOAD_ERR_OK) {
             throw new InvalidTemplateException('File upload failed.');
         }
@@ -148,21 +168,25 @@ class RewindAssetManager
 
         $disk = $this->disk();
         $filename = "{$stem}.{$ext}";
-        $path = self::DIRECTORY.'/'.$filename;
+        $relativePath = $normalizedFolder !== '' ? "{$normalizedFolder}/{$filename}" : $filename;
+        $diskPath = self::DIRECTORY.'/'.$relativePath;
 
-        if ($disk->exists($path)) {
+        if ($disk->exists($diskPath)) {
             $suffix = substr(bin2hex(random_bytes(3)), 0, 6);
             $filename = "{$stem}-{$suffix}.{$ext}";
-            $path = self::DIRECTORY.'/'.$filename;
+            $relativePath = $normalizedFolder !== '' ? "{$normalizedFolder}/{$filename}" : $filename;
+            $diskPath = self::DIRECTORY.'/'.$relativePath;
         }
 
-        if (! $disk->put($path, $contents)) {
+        if (! $disk->put($diskPath, $contents)) {
             throw new RuntimeException('Failed to store uploaded asset.');
         }
 
         return [
+            'path' => $relativePath,
+            'folder' => $normalizedFolder,
             'filename' => $filename,
-            'url' => $this->resolveUrl($disk, $path),
+            'url' => $this->resolveUrl($disk, $diskPath),
             'size' => $actualSize,
             'modifiedAt' => Carbon::now()->toIso8601String(),
         ];
@@ -172,22 +196,22 @@ class RewindAssetManager
      * @throws InvalidTemplateException
      * @throws TemplateNotFoundException
      */
-    public function deleteAsset(string $filename): void
+    public function deleteAsset(string $relativePath): void
     {
-        $filename = strtolower(trim($filename));
-        if (! $this->isValidFilename($filename)) {
-            throw new InvalidTemplateException("Invalid asset filename '{$filename}'.");
+        $relativePath = trim(str_replace('\\', '/', $relativePath), '/');
+        if (! $this->isValidRelativePath($relativePath)) {
+            throw new InvalidTemplateException("Invalid asset path '{$relativePath}'.");
         }
 
         $disk = $this->disk();
-        $path = self::DIRECTORY.'/'.$filename;
+        $diskPath = self::DIRECTORY.'/'.$relativePath;
 
-        if (! $disk->exists($path)) {
-            throw new TemplateNotFoundException("Asset '{$filename}' does not exist.");
+        if (! $disk->exists($diskPath)) {
+            throw new TemplateNotFoundException("Asset '{$relativePath}' does not exist.");
         }
 
-        if (! $disk->delete($path)) {
-            throw new RuntimeException("Failed to delete asset '{$filename}'.");
+        if (! $disk->delete($diskPath)) {
+            throw new RuntimeException("Failed to delete asset '{$relativePath}'.");
         }
     }
 
@@ -196,9 +220,61 @@ class RewindAssetManager
         return $this->filesystem->disk('flarum-assets');
     }
 
+    /**
+     * @throws InvalidTemplateException
+     */
+    protected function normalizeUploadFolder(string $folder): string
+    {
+        $trimmed = trim(str_replace('\\', '/', $folder), " \t\n\r\0\x0B/");
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $segments = explode('/', $trimmed);
+        if (count($segments) > self::MAX_FOLDER_DEPTH) {
+            throw new InvalidTemplateException('Folder nesting cannot exceed '.self::MAX_FOLDER_DEPTH.' levels.');
+        }
+
+        $clean = [];
+        foreach ($segments as $segment) {
+            $segment = strtolower(trim($segment));
+            if ($segment === '' || $segment === '.' || $segment === '..' || ! preg_match('/^[a-z0-9][a-z0-9_-]{0,59}$/', $segment)) {
+                throw new InvalidTemplateException("Invalid folder segment '{$segment}'. Use letters, numbers, hyphens, or underscores.");
+            }
+            $clean[] = $segment;
+        }
+
+        return implode('/', $clean);
+    }
+
+    protected function isValidRelativePath(string $relativePath): bool
+    {
+        if ($relativePath === '' || str_contains($relativePath, "\0")) {
+            return false;
+        }
+
+        $segments = explode('/', $relativePath);
+        if (count($segments) > self::MAX_FOLDER_DEPTH + 1) {
+            return false;
+        }
+
+        $filename = array_pop($segments);
+        if (! $this->isValidFilename($filename)) {
+            return false;
+        }
+
+        foreach ($segments as $folderSegment) {
+            if (! preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/', $folderSegment)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected function isValidFilename(string $filename): bool
     {
-        return (bool) preg_match('/^[a-z0-9][a-z0-9_-]{0,80}\.(png|jpg|jpeg|gif|webp)$/', $filename);
+        return (bool) preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.(png|jpg|jpeg|gif|webp)$/i', $filename);
     }
 
     protected function resolveUrl(Filesystem $disk, string $path): string

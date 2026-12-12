@@ -38,8 +38,11 @@ class UploadAssetController implements RequestHandlerInterface
             throw new ValidationException(['file' => 'An image file is required.']);
         }
 
+        $body = $request->getParsedBody();
+        $folder = is_array($body) ? (string) ($body['folder'] ?? '') : '';
+
         try {
-            $asset = $this->assetManager->uploadAsset($file);
+            $asset = $this->assetManager->uploadAsset($file, $folder);
 
             return new JsonResponse([
                 'asset' => $asset,
