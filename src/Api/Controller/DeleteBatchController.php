@@ -15,6 +15,7 @@ use Flarum\Foundation\ValidationException;
 use Flarum\Http\RequestUtil;
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\Model\RewindSnapshot;
+use HuseyinFiliz\Rewind\RewindYear;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -22,6 +23,11 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 class DeleteBatchController implements RequestHandlerInterface
 {
+    public function __construct(
+        protected ?RewindYear $years = null,
+    ) {
+    }
+
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
         $actor = RequestUtil::getActor($request);
@@ -38,6 +44,8 @@ class DeleteBatchController implements RequestHandlerInterface
         if ($year < 2000 || $year > 2100) {
             throw new ValidationException(['year' => 'Year must be between 2000 and 2100.']);
         }
+
+        $this->years?->assertUnlocked($year);
 
         $query = RewindSnapshot::where('year', $year);
 

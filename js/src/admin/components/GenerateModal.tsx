@@ -3,7 +3,9 @@ import Modal, { IInternalModalAttrs } from 'flarum/common/components/Modal';
 import Button from 'flarum/common/components/Button';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import type Mithril from 'mithril';
+import extractText from 'flarum/common/utils/extractText';
 import getActiveYear from '../utils/activeYear';
+import { isYearLocked } from '../../common/utils/isYearLocked';
 
 export type GenerateStep = {
   key: string;
@@ -126,11 +128,14 @@ export default class GenerateModal extends Modal<GenerateModalAttrs> {
     if (!attrs.configFields) return null;
 
     for (const field of attrs.configFields) {
-      if (field.type === 'number' && field.key === 'year') {
-        const val = this.config[field.key];
+      if (field.key === 'year') {
+        const val = Number(this.config[field.key]);
         const maxYear = getActiveYear();
-        if (!val || !Number.isInteger(val) || val < 2000 || val > maxYear) {
+        if (field.type === 'number' && (!val || !Number.isInteger(val) || val < 2000 || val > maxYear)) {
           return app.translator.trans('huseyinfiliz-rewind.admin.generate_modal.invalid_year') as string;
+        }
+        if (val && isYearLocked(val)) {
+          return extractText(app.translator.trans('huseyinfiliz-rewind.admin.generate_modal.year_locked', { year: val }));
         }
       }
     }

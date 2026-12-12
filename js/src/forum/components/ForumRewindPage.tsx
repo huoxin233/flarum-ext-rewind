@@ -6,6 +6,7 @@ import Link from 'flarum/common/components/Link';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import listItems from 'flarum/common/helpers/listItems';
 import { getYearRenderMode } from '../../common/utils/getYearRenderMode';
+import { isYearLocked } from '../../common/utils/isYearLocked';
 import ensureCommunityRewind from '../utils/ensureCommunityRewind';
 import type Mithril from 'mithril';
 
@@ -296,7 +297,13 @@ export default class ForumRewindPage extends Page {
           <div />
         )}
         <div className="RewindPage-toolbarRight">
-          {isAdmin && this.communitySnapshot && (
+          {isAdmin && isYearLocked(this.selectedYear) && (
+            <span className="RewindPage-myRewindBtn RewindPage-lockedBadge">
+              <i className="fas fa-lock" />
+              <span>{app.translator.trans('huseyinfiliz-rewind.forum.page.year_locked_badge')}</span>
+            </span>
+          )}
+          {isAdmin && !isYearLocked(this.selectedYear) && this.communitySnapshot && (
             <button className="Button RewindPage-myRewindBtn" onclick={() => this.confirmRegenerate()} disabled={this.generating}>
               <i className={this.generating ? 'fas fa-spinner fa-spin' : 'fas fa-sync'} />
               <span>{app.translator.trans('huseyinfiliz-rewind.forum.community.regenerate_short')}</span>
@@ -315,14 +322,15 @@ export default class ForumRewindPage extends Page {
 
   renderNoCommunity(): Mithril.Children {
     const isAdmin = app.session.user?.isAdmin();
+    const locked = isYearLocked(this.selectedYear);
 
     return (
       <div className="RewindPage-emptyState">
         <div className="RewindPage-emptyStateIcon">
-          <i className="fas fa-chart-bar"></i>
+          <i className={locked ? 'fas fa-lock' : 'fas fa-chart-bar'}></i>
         </div>
         <h3>{app.translator.trans('huseyinfiliz-rewind.forum.community.title')}</h3>
-        {isAdmin ? (
+        {isAdmin && !locked ? (
           <div>
             <p>{app.translator.trans('huseyinfiliz-rewind.forum.community.not_generated')}</p>
             <Button
@@ -334,6 +342,8 @@ export default class ForumRewindPage extends Page {
               {app.translator.trans('huseyinfiliz-rewind.forum.community.generate_button')}
             </Button>
           </div>
+        ) : locked && isAdmin ? (
+          <p className="RewindPage-comingSoon">{app.translator.trans('huseyinfiliz-rewind.forum.page.year_locked')}</p>
         ) : (
           <p className="RewindPage-comingSoon">{app.translator.trans('huseyinfiliz-rewind.forum.community.coming_soon')}</p>
         )}

@@ -61,6 +61,12 @@ class GenerateUserSnapshotsCommand extends AbstractCommand
             return 1;
         }
 
+        if ($this->years->isLocked($year)) {
+            $this->error("Year {$year} is locked.");
+
+            return 1;
+        }
+
         $singleUser = $this->input->getOption('user');
         $groupId = $this->input->getOption('group');
         $force = (bool) $this->input->getOption('force');

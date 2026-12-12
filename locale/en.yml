@@ -70,6 +70,13 @@ huseyinfiliz-rewind:
       delete_rewinds_title: Delete User Rewinds
       delete_rewinds_help: "Delete user rewind snapshots by year and optionally by group."
       delete_rewinds_button: Delete Rewinds
+      locked_years_title: Year Lock Protection
+      locked_years_help: "Lock finalized rewind years to prevent accidental regeneration, overwrites, or deletion. Existing snapshots remain viewable and users can still change their own privacy setting."
+      year_locked_badge: Locked
+      lock_year_button: Lock Year
+      unlock_year_button: Unlock Year
+      year_locked_success: "Rewind {year} has been locked."
+      year_unlocked_success: "Rewind {year} has been unlocked."
       templates_title: Templates
       templates_help: "You can customize the Rewind annual recap with full artistic freedom by placing Blade template files in your forum's storage directory. Custom templates in storage/ are never overwritten by composer updates."
       templates_storage_locations: Storage Locations
@@ -131,6 +138,7 @@ huseyinfiliz-rewind:
       deleted: "{count} rewinds deleted."
       nothing: "Nothing to process — already up to date."
       invalid_year: "Year must be a whole number between 2000 and the active year."
+      year_locked: "Rewind {year} is locked. Unlock it in the Advanced tab before modifying or deleting snapshots."
       close: Close
 
     permissions:
@@ -152,6 +160,8 @@ huseyinfiliz-rewind:
       admin_notice: "Rewind is currently not visible to regular users. Enable it from the admin panel to make it public."
       no_snapshot: You haven't generated your {year} Rewind yet.
       empty_public: This user has no public Rewind snapshots.
+      year_locked: This rewind year is locked by an administrator.
+      year_locked_badge: Locked
 
     community:
       title: Community Highlights

@@ -18,11 +18,14 @@ class CommunitySnapshotGenerator
         protected GenerationLock $locks,
         protected Repository $cache,
         protected SettingsRepositoryInterface $settings,
+        protected ?RewindYear $years = null,
     ) {
     }
 
     public function begin(int $year): void
     {
+        $this->years?->assertUnlocked($year);
+
         $lock = $this->locks->acquire('community_'.$year, 300);
         try {
             $this->cache->forget($this->draftKey($year));
@@ -34,6 +37,8 @@ class CommunitySnapshotGenerator
     /** @return array{ready: bool, completed: int, total: int, stepComplete: bool} */
     public function step(int $year, ?string $step = null, bool $regenerate = false): array
     {
+        $this->years?->assertUnlocked($year);
+
         $keys = $this->metrics->availableKeys();
         if ($step !== null && ! in_array($step, $keys, true)) {
             throw new ValidationException(['step' => 'Unknown or unavailable metric.']);

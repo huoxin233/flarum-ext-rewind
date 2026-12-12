@@ -4,6 +4,7 @@ import Button from 'flarum/common/components/Button';
 import Dropdown from 'flarum/common/components/Dropdown';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import { getYearRenderMode } from '../../common/utils/getYearRenderMode';
+import { isYearLocked } from '../../common/utils/isYearLocked';
 import ensureCommunityRewind from '../utils/ensureCommunityRewind';
 import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
@@ -186,7 +187,7 @@ export default class ProfileRewindPage extends UserPage {
     const year = app.forum.attribute<number>('rewindActiveYear');
     const hasActiveYear = this.snapshots.some((s: any) => s.year() === year);
 
-    const canGenerate = app.forum.attribute('canGenerateRewind');
+    const canGenerate = app.forum.attribute('canGenerateRewind') && !isYearLocked(year);
 
     return (
       <div className="RewindGrid">
@@ -292,12 +293,12 @@ export default class ProfileRewindPage extends UserPage {
                         ? app.translator.trans('huseyinfiliz-rewind.forum.profile.controls.make_private')
                         : app.translator.trans('huseyinfiliz-rewind.forum.profile.controls.make_public')}
                     </Button>
-                    {snapshot.canModerate() && (
+                    {snapshot.canModerate() && !isYearLocked(snapshot.year()) && (
                       <Button icon="fas fa-sync" onclick={() => this.regenerateSnapshot(snapshot)}>
                         {app.translator.trans('huseyinfiliz-rewind.forum.profile.controls.regenerate')}
                       </Button>
                     )}
-                    {snapshot.canModerate() && (
+                    {snapshot.canModerate() && !isYearLocked(snapshot.year()) && (
                       <Button icon="fas fa-trash" onclick={() => this.deleteSnapshot(snapshot)}>
                         {app.translator.trans('huseyinfiliz-rewind.forum.profile.controls.delete')}
                       </Button>

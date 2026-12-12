@@ -153,4 +153,26 @@ class CommunitySnapshotTest extends TestCase
         $body = json_decode($response->getBody()->getContents(), true);
         $this->assertArrayHasKey('data', $body);
     }
+
+    /** @test */
+    public function locked_year_blocks_community_generation()
+    {
+        $this->setting('huseyinfiliz-rewind.locked_years', json_encode([2025]));
+
+        $stepsResponse = $this->send(
+            $this->request('POST', '/api/rw-community/generate-steps', [
+                'authenticatedAs' => 1,
+                'json' => ['year' => 2025],
+            ])
+        );
+        $this->assertEquals(422, $stepsResponse->getStatusCode());
+
+        $generateResponse = $this->send(
+            $this->request('POST', '/api/rw-community/generate', [
+                'authenticatedAs' => 1,
+                'json' => ['year' => 2025],
+            ])
+        );
+        $this->assertEquals(422, $generateResponse->getStatusCode());
+    }
 }

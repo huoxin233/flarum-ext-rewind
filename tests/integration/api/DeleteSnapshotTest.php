@@ -126,4 +126,25 @@ class DeleteSnapshotTest extends TestCase
         $this->assertNull(RewindSnapshot::find(10));
         $this->assertNotNull(RewindSnapshot::find(11));
     }
+
+    /** @test */
+    public function locked_year_blocks_single_and_batch_delete()
+    {
+        $this->setting('huseyinfiliz-rewind.locked_years', json_encode([2025]));
+
+        $singleResponse = $this->send(
+            $this->request('DELETE', '/api/rw-snaps/1', ['authenticatedAs' => 1])
+        );
+        $this->assertEquals(422, $singleResponse->getStatusCode());
+        $this->assertNotNull(RewindSnapshot::find(1));
+
+        $batchResponse = $this->send(
+            $this->request('POST', '/api/rw-snaps/batch-delete', [
+                'authenticatedAs' => 1,
+                'json' => ['year' => 2025],
+            ])
+        );
+        $this->assertEquals(422, $batchResponse->getStatusCode());
+        $this->assertNotNull(RewindSnapshot::find(1));
+    }
 }

@@ -48,6 +48,14 @@ class GenerateCommand extends AbstractCommand
         if ($automatic && $year > $this->years->previous()) {
             return 0; // Never automatically freeze an unfinished year.
         }
+        if ($this->years->isLocked($year)) {
+            if ($automatic) {
+                return 0;
+            }
+            $this->error("Year {$year} is locked.");
+
+            return 1;
+        }
 
         $regenerate = ! $automatic && (bool) $this->input->getOption('regenerate');
         if ($automatic || $this->input->getOption('community') || ! $this->input->getOption('users')) {

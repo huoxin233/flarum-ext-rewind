@@ -13,13 +13,18 @@ namespace HuseyinFiliz\Rewind\Api\Controller;
 
 use Flarum\Api\Controller\AbstractDeleteController;
 use Flarum\Http\RequestUtil;
-use Flarum\User\Exception\PermissionDeniedException;
 use HuseyinFiliz\Rewind\Model\RewindSnapshot;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface;
 
 class DeleteRewindSnapshotController extends AbstractDeleteController
 {
+    public function __construct(
+        protected ?RewindYear $years = null,
+    ) {
+    }
+
     protected function delete(ServerRequestInterface $request)
     {
         $actor = RequestUtil::getActor($request);
@@ -27,6 +32,8 @@ class DeleteRewindSnapshotController extends AbstractDeleteController
 
         $id = Arr::get($request->getQueryParams(), 'id');
         $snapshot = RewindSnapshot::findOrFail($id);
+
+        $this->years?->assertUnlocked((int) $snapshot->year);
 
         $snapshot->delete();
     }

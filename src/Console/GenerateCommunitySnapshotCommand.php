@@ -55,6 +55,12 @@ class GenerateCommunitySnapshotCommand extends AbstractCommand
             return 1;
         }
 
+        if ($this->years->isLocked($year)) {
+            $this->error("Year {$year} is locked.");
+
+            return 1;
+        }
+
         $singleStep = $this->input->getOption('step');
         $force = (bool) $this->input->getOption('force');
 

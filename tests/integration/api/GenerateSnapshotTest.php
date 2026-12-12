@@ -344,4 +344,33 @@ class GenerateSnapshotTest extends TestCase
         );
         $this->assertEquals(403, $otherYear->getStatusCode());
     }
+
+    /** @test */
+    public function locked_year_blocks_generation_and_regeneration_but_allows_visibility_toggle()
+    {
+        $this->generateAs(2);
+        $this->setting('huseyinfiliz-rewind.locked_years', json_encode([2025]));
+
+        $genResponse = $this->send(
+            $this->request('POST', '/api/rw-snaps/generate', ['authenticatedAs' => 4])
+        );
+        $this->assertEquals(422, $genResponse->getStatusCode());
+
+        $adminGenResponse = $this->send(
+            $this->request('POST', '/api/rw-snaps/generate-for-user', [
+                'authenticatedAs' => 1,
+                'json' => ['userId' => 2, 'year' => 2025],
+            ])
+        );
+        $this->assertEquals(422, $adminGenResponse->getStatusCode());
+
+        $snapshotId = $this->database()->table('rw_snaps')->where('user_id', 2)->value('id');
+        $patchResponse = $this->send(
+            $this->request('PATCH', '/api/rw-snaps/'.$snapshotId, [
+                'authenticatedAs' => 2,
+                'json' => ['data' => ['type' => 'rw-snaps', 'id' => (string) $snapshotId, 'attributes' => ['isPublic' => true]]],
+            ])
+        );
+        $this->assertEquals(200, $patchResponse->getStatusCode());
+    }
 }

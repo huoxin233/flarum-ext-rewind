@@ -96,6 +96,7 @@ export default class RewindSettingsPage extends ExtensionPage {
   private originalContent: string = '';
   private savingTemplate: boolean = false;
   private showVariablesInEditor: boolean = false;
+  private savingYearLock: number | null = null;
 
   oninit(vnode: Mithril.Vnode<any, any>) {
     super.oninit(vnode);
@@ -492,8 +493,52 @@ export default class RewindSettingsPage extends ExtensionPage {
   }
 
   advancedTab(): Mithril.Children {
+    const activeYear = this.activeYear();
+    const lockedYears = new Set(this.getLockedYears());
+
     return (
       <div>
+        <div className="Form-group">
+          <h3>
+            <i className="fas fa-lock" style={{ marginRight: '8px' }} />
+            {app.translator.trans('huseyinfiliz-rewind.admin.settings.locked_years_title')}
+          </h3>
+          <p className="helpText">{app.translator.trans('huseyinfiliz-rewind.admin.settings.locked_years_help')}</p>
+          <div className="RewindSettings-yearModesTable">
+            {this.getAllDisplayYears().map((year) => {
+              const isLocked = lockedYears.has(year);
+              const isSaving = this.savingYearLock === year;
+
+              return (
+                <div className="RewindSettings-yearModeRow" key={`lock-${year}`}>
+                  <div className="RewindSettings-yearModeYear">
+                    <strong>{year}</strong>
+                    {activeYear === year && <span className="RewindSettings-pathBadge">Active</span>}
+                    {isLocked && (
+                      <span className="RewindSettings-pathBadge RewindSettings-pathBadge--locked">
+                        <i className="fas fa-lock" style={{ marginRight: '4px' }} />
+                        {app.translator.trans('huseyinfiliz-rewind.admin.settings.year_locked_badge')}
+                      </span>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    className={'Button ' + (isLocked ? '' : 'Button--primary')}
+                    icon={isLocked ? 'fas fa-unlock' : 'fas fa-lock'}
+                    loading={isSaving}
+                    disabled={this.savingYearLock !== null}
+                    onclick={() => this.toggleYearLock(year)}
+                  >
+                    {app.translator.trans(
+                      isLocked ? 'huseyinfiliz-rewind.admin.settings.unlock_year_button' : 'huseyinfiliz-rewind.admin.settings.lock_year_button'
+                    )}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <hr />
         <div className="Form-group">
           <h3>{app.translator.trans('huseyinfiliz-rewind.admin.settings.generate_community_title')}</h3>
           <p className="helpText">{app.translator.trans('huseyinfiliz-rewind.admin.settings.generate_community_help')}</p>
@@ -1099,11 +1144,76 @@ export default class RewindSettingsPage extends ExtensionPage {
     m.redraw();
   }
 
+  getLockedYears(): number[] {
+    const raw = this.setting('huseyinfiliz-rewind.locked_years')();
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw || [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((y) => Number(y))
+        .filter((y) => Number.isInteger(y) && y >= 2000 && y <= 2100)
+        .sort((a, b) => b - a);
+    } catch {
+      return [];
+    }
+  }
+
+  async toggleYearLock(year: number) {
+    if (this.savingYearLock !== null) return;
+
+    const current = new Set(this.getLockedYears());
+    const locking = !current.has(year);
+    if (locking) {
+      current.add(year);
+    } else {
+      current.delete(year);
+    }
+
+    const serialized = JSON.stringify(Array.from(current).sort((a, b) => b - a));
+    this.savingYearLock = year;
+    m.redraw();
+
+    try {
+      await app.request({
+        method: 'POST',
+        url: app.forum.attribute('apiUrl') + '/settings',
+        body: {
+          'huseyinfiliz-rewind.locked_years': serialized,
+        },
+      });
+
+      this.setting('huseyinfiliz-rewind.locked_years')(serialized);
+      if (app.data?.settings) {
+        app.data.settings['huseyinfiliz-rewind.locked_years'] = serialized;
+      }
+      if ((app.forum.data as any)?.attributes) {
+        (app.forum.data as any).attributes.rewindLockedYears = serialized;
+      }
+
+      app.alerts.show(
+        { type: 'success' },
+        app.translator.trans(
+          locking ? 'huseyinfiliz-rewind.admin.settings.year_locked_success' : 'huseyinfiliz-rewind.admin.settings.year_unlocked_success',
+          { year }
+        )
+      );
+    } catch (e: any) {
+      app.alerts.show({ type: 'error' }, e?.response?.errors?.[0]?.detail || 'Failed to update year lock.');
+    } finally {
+      this.savingYearLock = null;
+      m.redraw();
+    }
+  }
+
   getAllDisplayYears(): number[] {
     const activeYear = this.activeYear();
     const set = new Set<number>([activeYear]);
 
     this.historicalYears.forEach((y) => {
+      set.add(y);
+    });
+
+    this.getLockedYears().forEach((y) => {
       set.add(y);
     });
 
