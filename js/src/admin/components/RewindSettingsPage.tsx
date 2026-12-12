@@ -33,6 +33,13 @@ type CustomVariableGroup = {
   variables: Array<{ variable: string; description: string }>;
 };
 
+type RewindAsset = {
+  filename: string;
+  url: string;
+  size: number;
+  modifiedAt: string;
+};
+
 const USER_SLIDE_SECTIONS: SlideSection[] = [
   {
     key: 'core',
@@ -96,12 +103,19 @@ export default class RewindSettingsPage extends ExtensionPage {
   private originalContent: string = '';
   private savingTemplate: boolean = false;
   private showVariablesInEditor: boolean = false;
+  private showAssetsInEditor: boolean = false;
+  private assets: RewindAsset[] = [];
+  private loadingAssets: boolean = false;
+  private uploadingAsset: boolean = false;
+  private deletingAsset: string | null = null;
+  private assetInputEl: HTMLInputElement | null = null;
   private savingYearLock: number | null = null;
 
   oninit(vnode: Mithril.Vnode<any, any>) {
     super.oninit(vnode);
     this.loadHistoricalYears();
     this.loadTemplates();
+    this.loadAssets();
   }
 
   async loadTemplates() {
@@ -121,6 +135,88 @@ export default class RewindSettingsPage extends ExtensionPage {
       console.error('Failed to load custom templates', e);
     } finally {
       this.loadingTemplates = false;
+      m.redraw();
+    }
+  }
+
+  async loadAssets() {
+    this.loadingAssets = true;
+    m.redraw();
+    try {
+      const response = await app.request<{ assets: RewindAsset[] }>({
+        method: 'GET',
+        url: app.forum.attribute('apiUrl') + '/rewind-assets',
+      });
+      if (response && Array.isArray(response.assets)) {
+        this.assets = response.assets;
+      }
+    } catch (e) {
+      console.error('Failed to load template assets', e);
+    } finally {
+      this.loadingAssets = false;
+      m.redraw();
+    }
+  }
+
+  async uploadAssetFile(file: File) {
+    if (this.uploadingAsset) return;
+    this.uploadingAsset = true;
+    m.redraw();
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await app.request<{ asset: RewindAsset }>({
+        method: 'POST',
+        url: app.forum.attribute('apiUrl') + '/rewind-assets',
+        body: formData,
+        serialize: (raw: any) => raw,
+      });
+
+      if (response && response.asset) {
+        this.assets = [response.asset, ...this.assets.filter((a) => a.filename !== response.asset.filename)];
+        app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_uploaded_success'));
+      }
+    } catch (e: any) {
+      app.alerts.show({ type: 'error' }, e?.response?.error || e?.response?.errors?.[0]?.detail || 'Failed to upload image.');
+    } finally {
+      this.uploadingAsset = false;
+      if (this.assetInputEl) {
+        this.assetInputEl.value = '';
+      }
+      m.redraw();
+    }
+  }
+
+  async deleteAsset(asset: RewindAsset) {
+    if (this.deletingAsset) return;
+
+    const rawMessage = app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_delete_confirm', {
+      filename: asset.filename,
+    });
+    let confirmMessage = extractText(rawMessage);
+    if (!confirmMessage || confirmMessage.includes('{filename}')) {
+      confirmMessage = `Delete uploaded image ${asset.filename}?`;
+    }
+    if (!confirm(confirmMessage)) {
+      return;
+    }
+
+    this.deletingAsset = asset.filename;
+    m.redraw();
+
+    try {
+      await app.request({
+        method: 'DELETE',
+        url: `${app.forum.attribute('apiUrl')}/rewind-assets/${encodeURIComponent(asset.filename)}`,
+      });
+      this.assets = this.assets.filter((a) => a.filename !== asset.filename);
+      app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_deleted_success'));
+    } catch (e: any) {
+      app.alerts.show({ type: 'error' }, e?.response?.error || 'Failed to delete image.');
+    } finally {
+      this.deletingAsset = null;
       m.redraw();
     }
   }
@@ -785,6 +881,10 @@ export default class RewindSettingsPage extends ExtensionPage {
 
         <hr />
 
+        {this.renderAssetsSection()}
+
+        <hr />
+
         <div className="Form-group">
           <h3>
             <i className="fas fa-calendar-alt" style={{ marginRight: '8px' }} />
@@ -976,8 +1076,26 @@ export default class RewindSettingsPage extends ExtensionPage {
         </div>
 
         <div
-          className={'RewindSettings-accordion' + (this.showVariablesInEditor ? ' RewindSettings-accordion--open' : '')}
+          className={'RewindSettings-accordion' + (this.showAssetsInEditor ? ' RewindSettings-accordion--open' : '')}
           style={{ marginTop: '20px' }}
+        >
+          <button
+            className="RewindSettings-accordionHeader"
+            type="button"
+            onclick={() => {
+              this.showAssetsInEditor = !this.showAssetsInEditor;
+            }}
+          >
+            <i className="fas fa-images RewindSettings-accordionIcon" />
+            <span className="RewindSettings-accordionTitle">{app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_view')}</span>
+            <i className={'fas ' + (this.showAssetsInEditor ? 'fa-chevron-up' : 'fa-chevron-down') + ' RewindSettings-accordionChevron'} />
+          </button>
+          {this.showAssetsInEditor && <div className="RewindSettings-accordionBody">{this.renderAssetsSection(true)}</div>}
+        </div>
+
+        <div
+          className={'RewindSettings-accordion' + (this.showVariablesInEditor ? ' RewindSettings-accordion--open' : '')}
+          style={{ marginTop: '12px' }}
         >
           <button
             className="RewindSettings-accordionHeader"
@@ -999,6 +1117,97 @@ export default class RewindSettingsPage extends ExtensionPage {
             </div>
           )}
         </div>
+      </div>
+    );
+  }
+
+  renderAssetsSection(compact = false): Mithril.Children {
+    return (
+      <div className={compact ? '' : 'Form-group'}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '10px' }}>
+          <div>
+            {!compact && (
+              <h3>
+                <i className="fas fa-images" style={{ marginRight: '8px' }} />
+                {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_title')}
+              </h3>
+            )}
+            <p className="helpText" style={{ margin: 0 }}>
+              {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_help')}
+            </p>
+          </div>
+          <div>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              style={{ display: 'none' }}
+              oncreate={(vnode: Mithril.VnodeDOM) => {
+                this.assetInputEl = vnode.dom as HTMLInputElement;
+              }}
+              onremove={() => {
+                this.assetInputEl = null;
+              }}
+              onchange={(e: Event) => {
+                const input = e.target as HTMLInputElement;
+                const file = input.files?.[0];
+                if (file) {
+                  this.uploadAssetFile(file);
+                }
+              }}
+            />
+            <Button
+              type="button"
+              className="Button Button--primary"
+              icon="fas fa-upload"
+              loading={this.uploadingAsset}
+              disabled={this.uploadingAsset}
+              onclick={() => this.assetInputEl?.click()}
+            >
+              {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_upload')}
+            </Button>
+          </div>
+        </div>
+
+        {this.loadingAssets ? (
+          <div style={{ padding: '16px 0', textAlign: 'center' }}>
+            <LoadingIndicator />
+          </div>
+        ) : this.assets.length === 0 ? (
+          <p className="helpText" style={{ margin: '8px 0 0 0' }}>
+            {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_empty')}
+          </p>
+        ) : (
+          <div className="RewindSettings-assetsGrid">
+            {this.assets.map((asset) => (
+              <div className="RewindSettings-assetCard" key={asset.filename}>
+                <div className="RewindSettings-assetPreview">
+                  <img src={asset.url} alt={asset.filename} loading="lazy" />
+                </div>
+                <div className="RewindSettings-assetInfo">
+                  <div className="RewindSettings-assetName" title={asset.filename}>
+                    {asset.filename}
+                  </div>
+                  <div className="helpText" style={{ margin: 0 }}>
+                    {formatBytes(asset.size)}
+                  </div>
+                  <div className="RewindSettings-assetActions">
+                    <Button type="button" className="Button" icon="fas fa-copy" onclick={() => this.copyToClipboard(asset.url)}>
+                      {app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_copy_url')}
+                    </Button>
+                    <Button
+                      type="button"
+                      className="Button Button--danger"
+                      icon="fas fa-trash"
+                      loading={this.deletingAsset === asset.filename}
+                      disabled={this.deletingAsset !== null}
+                      onclick={() => this.deleteAsset(asset)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

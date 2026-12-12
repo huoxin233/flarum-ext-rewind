@@ -121,6 +121,15 @@ huseyinfiliz-rewind:
       unsaved_changes: Unsaved changes
       editor_tip: "Tip: Press Ctrl+S / Cmd+S to save. Press Tab to indent (4 spaces)."
       view_variables: Available Blade Variables & Cheatsheet
+      assets_title: Template Images
+      assets_help: "Upload images (PNG, JPG, GIF, WEBP, up to 5 MB) for custom Blade templates without SSH access. Files are saved to public/assets/rewind/."
+      assets_upload: Upload Image
+      assets_empty: No images uploaded yet.
+      assets_uploaded_success: Image uploaded successfully.
+      assets_deleted_success: Image deleted successfully.
+      assets_delete_confirm: "Are you sure you want to delete {filename}?"
+      assets_copy_url: Copy URL
+      assets_view: Template Images & Upload
 
     generate_modal:
       community_title: Generate Community Rewind
