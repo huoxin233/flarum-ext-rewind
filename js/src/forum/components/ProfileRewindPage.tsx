@@ -115,6 +115,8 @@ export default class ProfileRewindPage extends UserPage {
   }
 
   async regenerateSnapshot(snapshot: any) {
+    if (!this.user || !snapshot) return;
+
     this.generating = true;
     m.redraw();
 
@@ -122,9 +124,13 @@ export default class ProfileRewindPage extends UserPage {
       await app.request({
         method: 'POST',
         url: app.forum.attribute('apiUrl') + '/rw-snaps/generate',
+        body: {
+          userId: Number(this.user.id()),
+          year: snapshot.year(),
+        },
       });
 
-      await this.loadSnapshots(this.user!);
+      await this.loadSnapshots(this.user);
     } catch (e) {
       const msg = (e as any)?.responseJSON?.errors?.[0]?.detail || 'Failed to regenerate';
       app.alerts.show({ type: 'error' }, msg);

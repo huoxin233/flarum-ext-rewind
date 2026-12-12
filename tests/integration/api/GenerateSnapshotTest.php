@@ -295,4 +295,53 @@ class GenerateSnapshotTest extends TestCase
         $data = $result['body']['data']['attributes']['data'];
         $this->assertArrayHasKey('best_post', $data);
     }
+
+    /** @test */
+    public function moderator_can_regenerate_for_another_user_and_specific_year()
+    {
+        $this->database()->table('rw_snaps')->insert([
+            'user_id' => 2,
+            'year' => 2024,
+            'data' => json_encode(['post_count' => ['count' => 99]]),
+            'generated_at' => Carbon::now()->subMinutes(5)->toDateTimeString(),
+            'is_public' => true,
+        ]);
+
+        $response = $this->send(
+            $this->request('POST', '/api/rw-snaps/generate', [
+                'authenticatedAs' => 3,
+                'json' => ['userId' => 2, 'year' => 2024],
+            ])
+        );
+
+        $this->assertEquals(201, $response->getStatusCode());
+        $body = json_decode($response->getBody()->getContents(), true);
+
+        $this->assertEquals(2024, $body['data']['attributes']['year']);
+        // Post ID 7 is from 2024 for user 2 (only 1 post)
+        $this->assertEquals(1, $body['data']['attributes']['data']['post_count']['count']);
+        $this->assertTrue($body['data']['attributes']['isPublic']);
+        // Moderator's own snapshot must not be generated
+        $this->assertEquals(0, $this->database()->table('rw_snaps')->where('user_id', 3)->count());
+    }
+
+    /** @test */
+    public function non_moderator_cannot_regenerate_for_another_user_or_other_year()
+    {
+        $otherUser = $this->send(
+            $this->request('POST', '/api/rw-snaps/generate', [
+                'authenticatedAs' => 2,
+                'json' => ['userId' => 4, 'year' => 2025],
+            ])
+        );
+        $this->assertEquals(403, $otherUser->getStatusCode());
+
+        $otherYear = $this->send(
+            $this->request('POST', '/api/rw-snaps/generate', [
+                'authenticatedAs' => 2,
+                'json' => ['year' => 2024],
+            ])
+        );
+        $this->assertEquals(403, $otherYear->getStatusCode());
+    }
 }
