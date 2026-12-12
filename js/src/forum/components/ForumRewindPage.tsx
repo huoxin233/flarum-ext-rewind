@@ -9,6 +9,38 @@ import { getYearRenderMode } from '../../common/utils/getYearRenderMode';
 import ensureCommunityRewind from '../utils/ensureCommunityRewind';
 import type Mithril from 'mithril';
 
+const BUILTIN_COMMUNITY_KEYS = new Set([
+  'new_users',
+  'total_posts',
+  'total_discussions',
+  'active_members',
+  'top_discussion',
+  'most_active_user',
+  'total_words',
+  'new_members',
+  'busiest_month',
+  'peak_hour',
+  'top_contributors',
+  'top_tag',
+  'star_post',
+  'most_loved',
+  'total_best_answers',
+  'best_answers_leaderboard',
+  'total_reactions',
+  'total_badges',
+  'badge_leaderboard',
+]);
+
+function hasNonEmptyMetricValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => hasNonEmptyMetricValue(item));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).some(([k, v]) => k !== 'no_data' && hasNonEmptyMetricValue(v));
+  }
+  return value !== null && value !== undefined && value !== false && value !== 0 && value !== '' && value !== '0';
+}
+
 export default class ForumRewindPage extends Page {
   loading = true;
   loadingContent = false;
@@ -316,7 +348,7 @@ export default class ForumRewindPage extends Page {
     const isAdmin = app.session.user?.isAdmin();
 
     // Check if community has any meaningful data
-    const hasContent = !!(
+    const hasBuiltInContent = !!(
       data.total_posts?.count > 0 ||
       data.total_discussions?.count > 0 ||
       data.new_users?.count > 0 ||
@@ -324,6 +356,12 @@ export default class ForumRewindPage extends Page {
       data.top_discussion?.id ||
       data.most_active_user?.username
     );
+
+    const hasCustomContent = Object.entries(data).some(
+      ([key, value]) => !key.startsWith('_') && !BUILTIN_COMMUNITY_KEYS.has(key) && hasNonEmptyMetricValue(value)
+    );
+
+    const hasContent = hasBuiltInContent || hasCustomContent;
 
     return (
       <div className="RewindPage-community">

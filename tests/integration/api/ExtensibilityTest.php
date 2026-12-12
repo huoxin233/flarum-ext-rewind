@@ -89,6 +89,34 @@ class ExtensibilityTest extends TestCase
             ],
         ], $templatesJson['customVariables']);
     }
+
+    /** @test */
+    public function custom_metric_without_standard_keys_controls_is_empty_attribute()
+    {
+        $nonEmptyId = $this->database()->table('rw_snaps')->insertGetId([
+            'user_id' => 2,
+            'year' => 2024,
+            'data' => json_encode(['custom_badge_metric' => ['score' => 15]]),
+            'is_public' => true,
+        ]);
+
+        $emptyId = $this->database()->table('rw_snaps')->insertGetId([
+            'user_id' => 2,
+            'year' => 2023,
+            'data' => json_encode(['custom_badge_metric' => ['score' => 0, 'no_data' => true]]),
+            'is_public' => true,
+        ]);
+
+        $nonEmptyRes = $this->send($this->request('GET', '/api/rw-snaps/'.$nonEmptyId, ['authenticatedAs' => 2]));
+        $this->assertEquals(200, $nonEmptyRes->getStatusCode());
+        $nonEmptyJson = json_decode((string) $nonEmptyRes->getBody(), true);
+        $this->assertFalse($nonEmptyJson['data']['attributes']['isEmpty']);
+
+        $emptyRes = $this->send($this->request('GET', '/api/rw-snaps/'.$emptyId, ['authenticatedAs' => 2]));
+        $this->assertEquals(200, $emptyRes->getStatusCode());
+        $emptyJson = json_decode((string) $emptyRes->getBody(), true);
+        $this->assertTrue($emptyJson['data']['attributes']['isEmpty']);
+    }
 }
 
 class CustomUserTestMetric implements RewindMetric

@@ -21,6 +21,25 @@ class RewindSnapshotSerializer extends AbstractSerializer
 {
     protected $type = 'rw-snaps';
 
+    private const BUILTIN_METRIC_KEYS = [
+        'post_count',
+        'discussion_count',
+        'active_days',
+        'top_tag',
+        'most_active_month',
+        'word_count',
+        'best_post',
+        'top_words',
+        'top_emojis',
+        'night_owl',
+        'likes_given',
+        'likes_received',
+        'best_friend',
+        'best_friend_mentions',
+        'badges_earned',
+        'best_answers',
+    ];
+
     /**
      * @param RewindSnapshot $snapshot
      */
@@ -64,6 +83,12 @@ class RewindSnapshotSerializer extends AbstractSerializer
             if (str_starts_with((string) $key, '_')) {
                 continue;
             }
+            if (! in_array((string) $key, self::BUILTIN_METRIC_KEYS, true)) {
+                if ($this->hasNonEmptyMetricValue($value)) {
+                    return false;
+                }
+                continue;
+            }
             if (! is_array($value)) {
                 continue;
             }
@@ -101,6 +126,24 @@ class RewindSnapshotSerializer extends AbstractSerializer
         }
 
         return true;
+    }
+
+    protected function hasNonEmptyMetricValue(mixed $value): bool
+    {
+        if (is_array($value)) {
+            foreach ($value as $k => $v) {
+                if ($k === 'no_data') {
+                    continue;
+                }
+                if ($this->hasNonEmptyMetricValue($v)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return $value !== null && $value !== false && $value !== 0 && $value !== 0.0 && $value !== '' && $value !== '0';
     }
 
     protected function user($snapshot): ?Relationship
