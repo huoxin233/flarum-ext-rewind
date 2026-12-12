@@ -175,4 +175,32 @@ class CommunitySnapshotTest extends TestCase
         );
         $this->assertEquals(422, $generateResponse->getStatusCode());
     }
+
+    /** @test */
+    public function timezone_shifts_community_year_boundaries_and_histograms()
+    {
+        $this->database()->table('posts')->insert([
+            'id' => 5,
+            'discussion_id' => 1,
+            'number' => 4,
+            'user_id' => 2,
+            'type' => 'comment',
+            'created_at' => '2024-12-31 18:00:00',
+            'content' => '<t><p>Late UTC post on New Year in Kuala Lumpur</p></t>',
+        ]);
+
+        $this->setting('huseyinfiliz-rewind.timezone', 'Asia/Kuala_Lumpur');
+
+        $response = $this->send(
+            $this->request('POST', '/api/rw-community/generate', ['authenticatedAs' => 1])
+        );
+
+        $this->assertContains($response->getStatusCode(), [200, 201]);
+        $data = json_decode($response->getBody()->getContents(), true)['data']['attributes']['data'];
+
+        // 4 base 2025 posts + post 5 (2025-01-01 02:00:00 in UTC+8)
+        $this->assertEquals(5, $data['total_posts']['count']);
+        $this->assertEquals(1, $data['busiest_month']['months'][1]);
+        $this->assertEquals(1, $data['peak_hour']['hour_counts'][2]);
+    }
 }

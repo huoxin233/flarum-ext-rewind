@@ -50,14 +50,14 @@ class RewindServiceProvider extends AbstractServiceProvider
 
         $this->container->resolving(CommunityMetricRegistry::class, function (CommunityMetricRegistry $registry) {
             // Core
-            $registry->addMetric(new CommunityMetrics\NewUsers());
+            $registry->addMetric($this->container->make(CommunityMetrics\NewUsers::class));
             $registry->addMetric($this->container->make(CommunityMetrics\TotalPosts::class));
             $registry->addMetric($this->container->make(CommunityMetrics\TotalDiscussions::class));
             $registry->addMetric($this->container->make(CommunityMetrics\ActiveMembers::class));
             $registry->addMetric($this->container->make(CommunityMetrics\TopDiscussion::class));
             $registry->addMetric($this->container->make(CommunityMetrics\MostActiveUser::class));
             $registry->addMetric($this->container->make(CommunityMetrics\TotalWords::class));
-            $registry->addMetric(new CommunityMetrics\NewMembersList());
+            $registry->addMetric($this->container->make(CommunityMetrics\NewMembersList::class));
             $registry->addMetric($this->container->make(CommunityMetrics\BusiestMonth::class));
             $registry->addMetric($this->container->make(CommunityMetrics\PeakHour::class));
             $registry->addMetric($this->container->make(CommunityMetrics\TopContributors::class));

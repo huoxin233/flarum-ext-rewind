@@ -5,11 +5,14 @@ namespace HuseyinFiliz\Rewind\Metric\Core;
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\ContentVisibility;
 use HuseyinFiliz\Rewind\Metric\RewindMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 
 class TopEmojis implements RewindMetric
 {
-    public function __construct(protected ContentVisibility $visibility)
-    {
+    public function __construct(
+        protected ContentVisibility $visibility,
+        protected RewindYear $years,
+    ) {
     }
 
     public function key(): string
@@ -63,12 +66,14 @@ class TopEmojis implements RewindMetric
         // Complete emoji: flag | keycap | base with optional modifiers and ZWJ chains
         $emojiPattern = '/(?:'.$flag.'|'.$keycap.'|'.$base.$mod.'*(?:\x{200D}'.$base.$mod.'*)*)/u';
 
+        [$start, $end] = $this->years->yearBounds($year);
+
         $this->visibility->posts()->where('user_id', $user->id)
             ->where('type', 'comment')
             ->whereNull('hidden_at')
             ->where('is_private', false)
-            ->where('created_at', '>=', "$year-01-01 00:00:00")
-            ->where('created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end)
             ->select('id', 'content')
             ->chunkById(500, function ($posts) use (&$emojiCounts, $emojiPattern) {
                 foreach ($posts as $post) {

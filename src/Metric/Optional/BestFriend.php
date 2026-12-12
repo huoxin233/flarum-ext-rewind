@@ -6,6 +6,7 @@ use Flarum\Extension\ExtensionManager;
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\ContentVisibility;
 use HuseyinFiliz\Rewind\Metric\RewindMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class BestFriend implements RewindMetric
@@ -14,6 +15,7 @@ class BestFriend implements RewindMetric
         protected ConnectionInterface $db,
         protected ExtensionManager $extensions,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -29,6 +31,8 @@ class BestFriend implements RewindMetric
 
     public function calculate(User $user, int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $result = $this->db->table('post_likes')
             ->whereIn('post_likes.post_id', $this->visibility->posts()->select('posts.id'))
             ->join('posts', 'posts.id', '=', 'post_likes.post_id')
@@ -38,8 +42,8 @@ class BestFriend implements RewindMetric
             ->whereNull('posts.hidden_at')
             ->where('posts.is_private', false)
             ->where('post_likes.user_id', '!=', $user->id)
-            ->where('post_likes.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('post_likes.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('post_likes.created_at', '>=', $start)
+            ->where('post_likes.created_at', '<', $end)
             ->select('post_likes.user_id', 'users.username')
             ->selectRaw('COUNT(*) as interaction_count')
             ->groupBy('post_likes.user_id', 'users.username')
@@ -61,8 +65,8 @@ class BestFriend implements RewindMetric
             ->where('posts.type', 'comment')
             ->whereNull('posts.hidden_at')
             ->where('posts.is_private', false)
-            ->where('post_likes.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('post_likes.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('post_likes.created_at', '>=', $start)
+            ->where('post_likes.created_at', '<', $end)
             ->count();
 
         $mentionsTo = 0;
@@ -77,8 +81,8 @@ class BestFriend implements RewindMetric
                 ->whereNull('posts.hidden_at')
                 ->where('posts.is_private', false)
                 ->where('post_mentions_user.mentions_user_id', $friendId)
-                ->where('post_mentions_user.created_at', '>=', "$year-01-01 00:00:00")
-                ->where('post_mentions_user.created_at', '<', ($year + 1).'-01-01 00:00:00')
+                ->where('post_mentions_user.created_at', '>=', $start)
+                ->where('post_mentions_user.created_at', '<', $end)
                 ->count();
 
             $mentionsFrom = (int) $this->db->table('post_mentions_user')
@@ -89,8 +93,8 @@ class BestFriend implements RewindMetric
                 ->whereNull('posts.hidden_at')
                 ->where('posts.is_private', false)
                 ->where('post_mentions_user.mentions_user_id', $user->id)
-                ->where('post_mentions_user.created_at', '>=', "$year-01-01 00:00:00")
-                ->where('post_mentions_user.created_at', '<', ($year + 1).'-01-01 00:00:00')
+                ->where('post_mentions_user.created_at', '>=', $start)
+                ->where('post_mentions_user.created_at', '<', $end)
                 ->count();
         }
 

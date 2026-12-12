@@ -3,12 +3,14 @@
 namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class BadgeLeaderboard implements CommunityMetric
 {
     public function __construct(
         protected ConnectionInterface $db,
+        protected RewindYear $years,
     ) {
     }
 
@@ -24,10 +26,12 @@ class BadgeLeaderboard implements CommunityMetric
 
     public function calculate(int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $users = $this->db->table('fof_badge_user')
             ->join('users', 'users.id', '=', 'fof_badge_user.user_id')
-            ->where('fof_badge_user.earned_at', '>=', "$year-01-01 00:00:00")
-            ->where('fof_badge_user.earned_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('fof_badge_user.earned_at', '>=', $start)
+            ->where('fof_badge_user.earned_at', '<', $end)
             ->select('fof_badge_user.user_id', 'users.username')
             ->selectRaw('COUNT(*) as badge_count')
             ->groupBy('fof_badge_user.user_id', 'users.username')

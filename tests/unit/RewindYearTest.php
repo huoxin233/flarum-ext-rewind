@@ -63,4 +63,37 @@ class RewindYearTest extends TestCase
         $this->expectException(ValidationException::class);
         $years->assertUnlocked(2025);
     }
+
+    /** @test */
+    public function timezone_controls_previous_year_rollover_and_year_bounds()
+    {
+        $settings = $this->createStub(SettingsRepositoryInterface::class);
+        $settings->method('get')->willReturnCallback(fn ($key, $default = null) => match ($key) {
+            'huseyinfiliz-rewind.automatic_year' => true,
+            'huseyinfiliz-rewind.timezone' => 'Asia/Kuala_Lumpur',
+            default => $default,
+        });
+
+        $years = new RewindYear($settings);
+        $this->assertSame('Asia/Kuala_Lumpur', $years->timezone());
+        $this->assertSame(['2024-12-31 16:00:00', '2025-12-31 16:00:00'], $years->yearBounds(2025));
+
+        Carbon::setTestNow('2026-12-31 16:00:00 UTC');
+        // 2027-01-01 00:00:00 in Asia/Kuala_Lumpur -> rolls over to 2026
+        $this->assertSame(2026, $years->active());
+    }
+
+    /** @test */
+    public function invalid_timezone_falls_back_to_utc()
+    {
+        $settings = $this->createStub(SettingsRepositoryInterface::class);
+        $settings->method('get')->willReturnCallback(fn ($key, $default = null) => match ($key) {
+            'huseyinfiliz-rewind.timezone' => 'Invalid/Zone',
+            default => $default,
+        });
+
+        $years = new RewindYear($settings);
+        $this->assertSame('UTC', $years->timezone());
+        $this->assertSame(['2025-01-01 00:00:00', '2026-01-01 00:00:00'], $years->yearBounds(2025));
+    }
 }

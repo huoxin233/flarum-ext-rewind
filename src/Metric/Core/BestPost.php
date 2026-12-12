@@ -8,6 +8,7 @@ use Flarum\User\User;
 use HuseyinFiliz\Rewind\ContentCleaner;
 use HuseyinFiliz\Rewind\ContentVisibility;
 use HuseyinFiliz\Rewind\Metric\RewindMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
@@ -17,6 +18,7 @@ class BestPost implements RewindMetric
         protected ConnectionInterface $db,
         protected ExtensionManager $extensions,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
         protected ?Formatter $formatter = null,
     ) {
     }
@@ -45,6 +47,7 @@ class BestPost implements RewindMetric
     protected function bestByLikes(User $user, int $year): array
     {
         $prefix = $this->db->getTablePrefix();
+        [$start, $end] = $this->years->yearBounds($year);
 
         $result = $this->db->table('posts')
             ->whereIn('posts.id', $this->visibility->posts()->select('posts.id'))
@@ -56,8 +59,8 @@ class BestPost implements RewindMetric
             ->where('posts.is_private', false)
             ->whereNull('discussions.hidden_at')
             ->where('discussions.is_private', false)
-            ->where('posts.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('posts.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('posts.created_at', '>=', $start)
+            ->where('posts.created_at', '<', $end)
             ->select('posts.id', 'posts.discussion_id', 'posts.content', 'discussions.title as discussion_title')
             ->selectRaw('COUNT('.$prefix.'post_likes.user_id) as like_count')
             ->groupBy('posts.id', 'posts.discussion_id', 'posts.content', 'discussions.title')
@@ -81,6 +84,8 @@ class BestPost implements RewindMetric
 
     protected function bestByReplies(User $user, int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $result = $this->db->table('posts')
             ->whereIn('posts.id', $this->visibility->posts()->select('posts.id'))
             ->join('discussions', 'posts.discussion_id', '=', 'discussions.id')
@@ -90,8 +95,8 @@ class BestPost implements RewindMetric
             ->where('posts.is_private', false)
             ->whereNull('discussions.hidden_at')
             ->where('discussions.is_private', false)
-            ->where('posts.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('posts.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('posts.created_at', '>=', $start)
+            ->where('posts.created_at', '<', $end)
             ->select('posts.id', 'posts.discussion_id', 'posts.content', 'discussions.title as discussion_title', 'discussions.comment_count')
             ->orderByDesc('discussions.comment_count')
             ->first();

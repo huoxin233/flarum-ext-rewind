@@ -3,12 +3,14 @@
 namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class TotalBadges implements CommunityMetric
 {
     public function __construct(
         protected ConnectionInterface $db,
+        protected RewindYear $years,
     ) {
     }
 
@@ -24,9 +26,11 @@ class TotalBadges implements CommunityMetric
 
     public function calculate(int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $count = $this->db->table('fof_badge_user')
-            ->where('earned_at', '>=', "$year-01-01 00:00:00")
-            ->where('earned_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('earned_at', '>=', $start)
+            ->where('earned_at', '<', $end)
             ->count();
 
         return ['count' => $count];

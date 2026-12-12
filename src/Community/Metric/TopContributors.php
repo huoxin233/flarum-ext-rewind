@@ -4,6 +4,7 @@ namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
 use HuseyinFiliz\Rewind\ContentVisibility;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class TopContributors implements CommunityMetric
@@ -11,6 +12,7 @@ class TopContributors implements CommunityMetric
     public function __construct(
         protected ConnectionInterface $db,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -26,14 +28,16 @@ class TopContributors implements CommunityMetric
 
     public function calculate(int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $rows = $this->db->table('posts')
             ->whereIn('posts.id', $this->visibility->posts()->select('posts.id'))
             ->leftJoin('users', 'users.id', '=', 'posts.user_id')
             ->where('posts.type', 'comment')
             ->whereNull('posts.hidden_at')
             ->where('posts.is_private', false)
-            ->where('posts.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('posts.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('posts.created_at', '>=', $start)
+            ->where('posts.created_at', '<', $end)
             ->whereNotNull('posts.user_id')
             ->where('posts.user_id', '>', 0)
             ->select('posts.user_id', 'users.username')

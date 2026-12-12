@@ -50,7 +50,11 @@ class CommunitySnapshotGenerator
                 return ['ready' => true, 'completed' => count($keys), 'total' => count($keys), 'stepComplete' => true];
             }
 
-            $fingerprint = json_encode([$keys, (bool) $this->settings->get('huseyinfiliz-rewind.public_content_only', true)]);
+            $fingerprint = json_encode([
+                $keys,
+                (bool) $this->settings->get('huseyinfiliz-rewind.public_content_only', true),
+                $this->years->timezone(),
+            ]);
             $draft = $this->cache->get($this->draftKey($year), []);
             if (($draft['fingerprint'] ?? null) !== $fingerprint) {
                 $draft = ['fingerprint' => $fingerprint, 'data' => [], 'words' => ['last_id' => 0, 'words' => 0, 'posts' => 0]];

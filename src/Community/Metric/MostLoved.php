@@ -4,6 +4,7 @@ namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
 use HuseyinFiliz\Rewind\ContentVisibility;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class MostLoved implements CommunityMetric
@@ -11,6 +12,7 @@ class MostLoved implements CommunityMetric
     public function __construct(
         protected ConnectionInterface $db,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -26,6 +28,8 @@ class MostLoved implements CommunityMetric
 
     public function calculate(int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $users = $this->db->table('post_likes')
             ->whereIn('post_likes.post_id', $this->visibility->posts()->select('posts.id'))
             ->join('posts', 'posts.id', '=', 'post_likes.post_id')
@@ -33,8 +37,8 @@ class MostLoved implements CommunityMetric
             ->where('posts.type', 'comment')
             ->whereNull('posts.hidden_at')
             ->where('posts.is_private', false)
-            ->where('post_likes.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('post_likes.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('post_likes.created_at', '>=', $start)
+            ->where('post_likes.created_at', '<', $end)
             ->select('posts.user_id', 'users.username')
             ->selectRaw('COUNT(*) as like_count')
             ->groupBy('posts.user_id', 'users.username')

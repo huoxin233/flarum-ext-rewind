@@ -460,6 +460,16 @@ export default class RewindSettingsPage extends ExtensionPage {
         </div>
         <div className="Form-group">
           {this.buildSettingComponent({
+            type: 'select',
+            setting: 'huseyinfiliz-rewind.timezone',
+            label: app.translator.trans('huseyinfiliz-rewind.admin.settings.timezone_label'),
+            help: app.translator.trans('huseyinfiliz-rewind.admin.settings.timezone_help'),
+            options: this.getTimezoneOptions(),
+            default: 'UTC',
+          })}
+        </div>
+        <div className="Form-group">
+          {this.buildSettingComponent({
             type: 'boolean',
             setting: 'huseyinfiliz-rewind.automatic_community',
             label: app.translator.trans('huseyinfiliz-rewind.admin.settings.automatic_community_label'),
@@ -1333,6 +1343,45 @@ export default class RewindSettingsPage extends ExtensionPage {
         app.alerts.show({ type: 'success' }, `Copied: ${text}`);
       });
     }
+  }
+
+  getTimezoneOptions(): Record<string, string> {
+    const current = this.setting('huseyinfiliz-rewind.timezone', 'UTC')() || 'UTC';
+    const supported: string[] =
+      typeof (Intl as any).supportedValuesOf === 'function'
+        ? (Intl as any).supportedValuesOf('timeZone')
+        : [
+            'UTC',
+            'America/New_York',
+            'America/Chicago',
+            'America/Denver',
+            'America/Los_Angeles',
+            'America/Sao_Paulo',
+            'Europe/London',
+            'Europe/Paris',
+            'Europe/Berlin',
+            'Europe/Istanbul',
+            'Asia/Dubai',
+            'Asia/Kolkata',
+            'Asia/Bangkok',
+            'Asia/Singapore',
+            'Asia/Kuala_Lumpur',
+            'Asia/Shanghai',
+            'Asia/Tokyo',
+            'Australia/Sydney',
+            'Pacific/Auckland',
+          ];
+
+    const options: Record<string, string> = { UTC: 'UTC' };
+    if (current && current !== 'UTC') {
+      options[current] = current;
+    }
+    for (const tz of supported) {
+      if (!options[tz]) {
+        options[tz] = tz;
+      }
+    }
+    return options;
   }
 
   getYearModes(): Record<string, string> {

@@ -4,9 +4,14 @@ namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 
 class NewMembersList implements CommunityMetric
 {
+    public function __construct(protected RewindYear $years)
+    {
+    }
+
     public function requiredExtension(): ?string
     {
         return null;
@@ -19,11 +24,13 @@ class NewMembersList implements CommunityMetric
 
     public function calculate(int $year): array
     {
-        $count = User::where('joined_at', '>=', "$year-01-01 00:00:00")
-            ->where('joined_at', '<', ($year + 1).'-01-01 00:00:00')->count();
+        [$start, $end] = $this->years->yearBounds($year);
 
-        $recent = User::where('joined_at', '>=', "$year-01-01 00:00:00")
-            ->where('joined_at', '<', ($year + 1).'-01-01 00:00:00')
+        $count = User::where('joined_at', '>=', $start)
+            ->where('joined_at', '<', $end)->count();
+
+        $recent = User::where('joined_at', '>=', $start)
+            ->where('joined_at', '<', $end)
             ->orderByDesc('joined_at')
             ->limit(12)
             ->get(['id', 'username']);

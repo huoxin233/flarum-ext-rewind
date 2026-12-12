@@ -3,6 +3,7 @@
 namespace HuseyinFiliz\Rewind;
 
 use Carbon\Carbon;
+use DateTimeZone;
 use Flarum\Foundation\ValidationException;
 use Flarum\Settings\SettingsRepositoryInterface;
 
@@ -10,6 +11,16 @@ class RewindYear
 {
     public function __construct(protected SettingsRepositoryInterface $settings)
     {
+    }
+
+    public function timezone(): string
+    {
+        $tz = trim((string) $this->settings->get('huseyinfiliz-rewind.timezone', 'UTC'));
+        if ($tz !== '' && in_array($tz, DateTimeZone::listIdentifiers(), true)) {
+            return $tz;
+        }
+
+        return 'UTC';
     }
 
     public function active(): int
@@ -23,8 +34,22 @@ class RewindYear
 
     public function previous(): int
     {
-        // Flarum stores timestamps in UTC. Never use the visitor's browser clock.
-        return Carbon::now('UTC')->year - 1;
+        // Flarum stores timestamps in UTC; roll over based on configured forum Rewind timezone.
+        return Carbon::now($this->timezone())->year - 1;
+    }
+
+    /**
+     * Return UTC [start, end) boundaries for a calendar year in the configured timezone.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function yearBounds(int $year): array
+    {
+        $tz = $this->timezone();
+        $start = Carbon::create($year, 1, 1, 0, 0, 0, $tz)->setTimezone('UTC')->format('Y-m-d H:i:s');
+        $end = Carbon::create($year + 1, 1, 1, 0, 0, 0, $tz)->setTimezone('UTC')->format('Y-m-d H:i:s');
+
+        return [$start, $end];
     }
 
     public function __invoke(mixed $value): int

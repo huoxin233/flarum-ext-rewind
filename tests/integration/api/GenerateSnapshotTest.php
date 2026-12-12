@@ -373,4 +373,30 @@ class GenerateSnapshotTest extends TestCase
         );
         $this->assertEquals(200, $patchResponse->getStatusCode());
     }
+
+    /** @test */
+    public function timezone_shifts_year_boundaries_active_days_month_and_hour()
+    {
+        $this->setting('huseyinfiliz-rewind.timezone', 'Asia/Kuala_Lumpur');
+
+        $result = $this->generateAs(2);
+        $this->assertEquals(201, $result['status']);
+
+        $data = $result['body']['data']['attributes']['data'];
+        // Post ID 7 (2024-12-31 23:59:00 UTC) is 2025-01-01 07:59:00 in Asia/Kuala_Lumpur (UTC+8)
+        $this->assertEquals(6, $data['post_count']['count']);
+        $this->assertEquals(6, $data['active_days']['count']);
+        // January now has 3 posts (Jan 1, Jan 15, Jan 20), matching March's 3 posts
+        $this->assertEquals(3, $data['most_active_month']['months'][1]);
+        // Post ID 4 (2025-03-20 16:00:00 UTC) becomes 2025-03-21 00:00:00 (hour 0) in UTC+8
+        $this->assertEquals(1, $data['night_owl']['hour_counts'][0]);
+
+        $invalidTzResponse = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => ['huseyinfiliz-rewind.timezone' => 'Mars/Olympus_Mons'],
+            ])
+        );
+        $this->assertEquals(422, $invalidTzResponse->getStatusCode());
+    }
 }

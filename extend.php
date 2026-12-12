@@ -13,6 +13,8 @@ namespace HuseyinFiliz\Rewind;
 
 use Flarum\Api\Serializer\ForumSerializer;
 use Flarum\Extend;
+use Flarum\Foundation\ValidationException;
+use Flarum\Settings\Event\Saving as SettingsSaving;
 use HuseyinFiliz\Rewind\Api\Controller;
 use HuseyinFiliz\Rewind\Http\Controller\Admin as AdminController;
 use HuseyinFiliz\Rewind\Http\Controller\ShowCommunityRewindBladeController;
@@ -102,10 +104,22 @@ return [
                 ->register(Metric\Optional\BestAnswersMetricsProvider::class),
         ]),
 
+    (new Extend\Event())
+        ->listen(SettingsSaving::class, function (SettingsSaving $event): void {
+            if (array_key_exists('huseyinfiliz-rewind.timezone', $event->settings)) {
+                $tz = trim((string) $event->settings['huseyinfiliz-rewind.timezone']);
+                if ($tz === '' || ! in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+                    throw new ValidationException(['timezone' => 'Please select a valid IANA timezone.']);
+                }
+                $event->settings['huseyinfiliz-rewind.timezone'] = $tz;
+            }
+        }),
+
     (new Extend\Settings())
         ->serializeToForum('rewindEnabled', 'huseyinfiliz-rewind.enabled', 'boolval')
         ->serializeToForum('rewindYearRenderModes', 'huseyinfiliz-rewind.year_render_modes')
         ->serializeToForum('rewindLockedYears', 'huseyinfiliz-rewind.locked_years')
+        ->serializeToForum('rewindTimezone', 'huseyinfiliz-rewind.timezone')
         ->serializeToForum('rewindActiveYear', 'huseyinfiliz-rewind.active_year', RewindYear::class)
         ->serializeToForum('rewindAutoCommunity', 'huseyinfiliz-rewind.automatic_community', 'boolval')
         ->serializeToForum('rewindShowMenu', 'huseyinfiliz-rewind.show_menu_link', 'boolval')
@@ -116,6 +130,7 @@ return [
         ->default('huseyinfiliz-rewind.default_public', false)
         ->default('huseyinfiliz-rewind.year_render_modes', '{}')
         ->default('huseyinfiliz-rewind.locked_years', '[]')
+        ->default('huseyinfiliz-rewind.timezone', 'UTC')
         ->default('huseyinfiliz-rewind.active_year', (int) gmdate('Y') - 1)
         ->default('huseyinfiliz-rewind.automatic_year', true)
         ->default('huseyinfiliz-rewind.automatic_community', false)

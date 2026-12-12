@@ -4,6 +4,7 @@ namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
 use HuseyinFiliz\Rewind\ContentVisibility;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class CommunityTopTag implements CommunityMetric
@@ -11,6 +12,7 @@ class CommunityTopTag implements CommunityMetric
     public function __construct(
         protected ConnectionInterface $db,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -27,6 +29,7 @@ class CommunityTopTag implements CommunityMetric
     public function calculate(int $year): array
     {
         $prefix = $this->db->getTablePrefix();
+        [$start, $end] = $this->years->yearBounds($year);
 
         $result = $this->db->table('discussion_tag')
             ->whereIn('discussion_tag.discussion_id', $this->visibility->discussions()->select('discussions.id'))
@@ -34,8 +37,8 @@ class CommunityTopTag implements CommunityMetric
             ->join('tags', 'tags.id', '=', 'discussion_tag.tag_id')
             ->whereNull('discussions.hidden_at')
             ->where('discussions.is_private', false)
-            ->where('discussions.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('discussions.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('discussions.created_at', '>=', $start)
+            ->where('discussions.created_at', '<', $end)
             ->select('tags.id', 'tags.name', 'tags.slug', 'tags.color')
             ->selectRaw('COUNT(DISTINCT '.$prefix.'discussions.id) as discussion_count')
             ->groupBy('tags.id', 'tags.name', 'tags.slug', 'tags.color')

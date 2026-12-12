@@ -6,11 +6,14 @@ use Flarum\User\User;
 use HuseyinFiliz\Rewind\ContentVisibility;
 use HuseyinFiliz\Rewind\DateHistogram;
 use HuseyinFiliz\Rewind\Metric\RewindMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 
 class MostActiveMonth implements RewindMetric
 {
-    public function __construct(protected ContentVisibility $visibility)
-    {
+    public function __construct(
+        protected ContentVisibility $visibility,
+        protected RewindYear $years,
+    ) {
     }
 
     public function key(): string
@@ -25,9 +28,11 @@ class MostActiveMonth implements RewindMetric
 
     public function calculate(User $user, int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $months = DateHistogram::counts($this->visibility->posts()->where('user_id', $user->id)
-            ->where('created_at', '>=', "$year-01-01 00:00:00")
-            ->where('created_at', '<', ($year + 1).'-01-01 00:00:00'), 'month');
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end), 'month', $this->years->timezone());
         $peakMonth = 0;
         $peakCount = 0;
 

@@ -4,6 +4,7 @@ namespace HuseyinFiliz\Rewind\Community\Metric;
 
 use HuseyinFiliz\Rewind\Community\CommunityMetric;
 use HuseyinFiliz\Rewind\ContentVisibility;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class BestAnswersLeaderboard implements CommunityMetric
@@ -11,6 +12,7 @@ class BestAnswersLeaderboard implements CommunityMetric
     public function __construct(
         protected ConnectionInterface $db,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -26,13 +28,15 @@ class BestAnswersLeaderboard implements CommunityMetric
 
     public function calculate(int $year): array
     {
+        [$start, $end] = $this->years->yearBounds($year);
+
         $users = $this->db->table('discussions')
             ->whereIn('discussions.best_answer_post_id', $this->visibility->posts()->select('posts.id'))
             ->join('posts', 'posts.id', '=', 'discussions.best_answer_post_id')
             ->join('users', 'users.id', '=', 'posts.user_id')
             ->whereNotNull('discussions.best_answer_post_id')
-            ->where('discussions.best_answer_set_at', '>=', "$year-01-01 00:00:00")
-            ->where('discussions.best_answer_set_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('discussions.best_answer_set_at', '>=', $start)
+            ->where('discussions.best_answer_set_at', '<', $end)
             ->whereNull('discussions.hidden_at')
             ->where('discussions.is_private', false)
             ->whereNull('posts.hidden_at')

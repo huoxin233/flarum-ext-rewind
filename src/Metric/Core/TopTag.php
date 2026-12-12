@@ -5,6 +5,7 @@ namespace HuseyinFiliz\Rewind\Metric\Core;
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\ContentVisibility;
 use HuseyinFiliz\Rewind\Metric\RewindMetric;
+use HuseyinFiliz\Rewind\RewindYear;
 use Illuminate\Database\ConnectionInterface;
 
 class TopTag implements RewindMetric
@@ -12,6 +13,7 @@ class TopTag implements RewindMetric
     public function __construct(
         protected ConnectionInterface $db,
         protected ContentVisibility $visibility,
+        protected RewindYear $years,
     ) {
     }
 
@@ -28,6 +30,7 @@ class TopTag implements RewindMetric
     public function calculate(User $user, int $year): array
     {
         $prefix = $this->db->getTablePrefix();
+        [$start, $end] = $this->years->yearBounds($year);
 
         $result = $this->db->table('posts')
             ->whereIn('posts.id', $this->visibility->posts()->select('posts.id'))
@@ -40,8 +43,8 @@ class TopTag implements RewindMetric
             ->where('posts.is_private', false)
             ->whereNull('discussions.hidden_at')
             ->where('discussions.is_private', false)
-            ->where('posts.created_at', '>=', "$year-01-01 00:00:00")
-            ->where('posts.created_at', '<', ($year + 1).'-01-01 00:00:00')
+            ->where('posts.created_at', '>=', $start)
+            ->where('posts.created_at', '<', $end)
             ->select('tags.id', 'tags.name', 'tags.slug', 'tags.color', 'tags.icon')
             ->selectRaw('COUNT(*) as post_count')
             ->groupBy('tags.id', 'tags.name', 'tags.slug', 'tags.color', 'tags.icon')
