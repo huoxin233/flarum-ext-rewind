@@ -5,6 +5,7 @@ import Switch from 'flarum/common/components/Switch';
 import Select from 'flarum/common/components/Select';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import extractText from 'flarum/common/utils/extractText';
+import saveSettings from 'flarum/admin/utils/saveSettings';
 import GenerateModal from './GenerateModal';
 import type { GenerateStep } from './GenerateModal';
 import CreateTemplateModal from './CreateTemplateModal';
@@ -146,12 +147,13 @@ export default class RewindSettingsPage extends ExtensionPage {
       const response = await app.request<{ assets: RewindAsset[] }>({
         method: 'GET',
         url: app.forum.attribute('apiUrl') + '/rewind-assets',
+        errorHandler: () => {},
       });
       if (response && Array.isArray(response.assets)) {
         this.assets = response.assets;
       }
-    } catch (e) {
-      console.error('Failed to load template assets', e);
+    } catch {
+      // Gracefully fall back if asset listing fails
     } finally {
       this.loadingAssets = false;
       m.redraw();
@@ -178,8 +180,8 @@ export default class RewindSettingsPage extends ExtensionPage {
         this.assets = [response.asset, ...this.assets.filter((a) => a.filename !== response.asset.filename)];
         app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_uploaded_success'));
       }
-    } catch (e: any) {
-      app.alerts.show({ type: 'error' }, e?.response?.error || e?.response?.errors?.[0]?.detail || 'Failed to upload image.');
+    } catch {
+      // Flarum's default request error handler surfaces validation/permission errors
     } finally {
       this.uploadingAsset = false;
       if (this.assetInputEl) {
@@ -213,8 +215,8 @@ export default class RewindSettingsPage extends ExtensionPage {
       });
       this.assets = this.assets.filter((a) => a.filename !== asset.filename);
       app.alerts.show({ type: 'success' }, app.translator.trans('huseyinfiliz-rewind.admin.templates.assets_deleted_success'));
-    } catch (e: any) {
-      app.alerts.show({ type: 'error' }, e?.response?.error || 'Failed to delete image.');
+    } catch {
+      // Handled by Flarum's default request error handler
     } finally {
       this.deletingAsset = null;
       m.redraw();
@@ -1383,21 +1385,12 @@ export default class RewindSettingsPage extends ExtensionPage {
     m.redraw();
 
     try {
-      await app.request({
-        method: 'POST',
-        url: app.forum.attribute('apiUrl') + '/settings',
-        body: {
-          'huseyinfiliz-rewind.locked_years': serialized,
-        },
+      await saveSettings({
+        'huseyinfiliz-rewind.locked_years': serialized,
       });
 
       this.setting('huseyinfiliz-rewind.locked_years')(serialized);
-      if (app.data?.settings) {
-        app.data.settings['huseyinfiliz-rewind.locked_years'] = serialized;
-      }
-      if ((app.forum.data as any)?.attributes) {
-        (app.forum.data as any).attributes.rewindLockedYears = serialized;
-      }
+      app.forum.pushAttributes({ rewindLockedYears: serialized });
 
       app.alerts.show(
         { type: 'success' },
@@ -1406,8 +1399,8 @@ export default class RewindSettingsPage extends ExtensionPage {
           { year }
         )
       );
-    } catch (e: any) {
-      app.alerts.show({ type: 'error' }, e?.response?.errors?.[0]?.detail || 'Failed to update year lock.');
+    } catch {
+      // Handled by Flarum's default request error handler
     } finally {
       this.savingYearLock = null;
       m.redraw();

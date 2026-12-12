@@ -27,10 +27,7 @@ class ListAssetsController implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $actor = RequestUtil::getActor($request);
-        if (! $actor->isAdmin()) {
-            return new JsonResponse(['error' => 'Permission denied.'], 403);
-        }
+        RequestUtil::getActor($request)->assertAdmin();
 
         return new JsonResponse([
             'assets' => $this->assetManager->listAssets(),

@@ -137,7 +137,7 @@ class AssetManagementTest extends TestCase
         $this->assertContains($dupBody['asset']['filename'], $filenames);
 
         $deleteResponse = $this->send($this->request('DELETE', '/api/rewind-assets/hero-banner.png', ['authenticatedAs' => 1]));
-        $this->assertEquals(200, $deleteResponse->getStatusCode());
+        $this->assertEquals(204, $deleteResponse->getStatusCode());
 
         $missingDelete = $this->send($this->request('DELETE', '/api/rewind-assets/hero-banner.png', ['authenticatedAs' => 1]));
         $this->assertEquals(404, $missingDelete->getStatusCode());
@@ -150,18 +150,18 @@ class AssetManagementTest extends TestCase
             $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
                 ->withUploadedFiles(['file' => $this->makeUploadedFile('<svg><script>alert(1)</script></svg>', 'evil.svg', 'image/svg+xml')])
         );
-        $this->assertEquals(400, $svgResponse->getStatusCode());
+        $this->assertEquals(422, $svgResponse->getStatusCode());
 
         $fakePngResponse = $this->send(
             $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
                 ->withUploadedFiles(['file' => $this->makeUploadedFile('<?php echo 1;', 'shell.png', 'image/png')])
         );
-        $this->assertEquals(400, $fakePngResponse->getStatusCode());
+        $this->assertEquals(422, $fakePngResponse->getStatusCode());
 
         $mismatchedExtResponse = $this->send(
             $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
                 ->withUploadedFiles(['file' => $this->makeUploadedFile($this->tinyPngBytes(), 'actually-png.jpg', 'image/jpeg')])
         );
-        $this->assertEquals(400, $mismatchedExtResponse->getStatusCode());
+        $this->assertEquals(422, $mismatchedExtResponse->getStatusCode());
     }
 }

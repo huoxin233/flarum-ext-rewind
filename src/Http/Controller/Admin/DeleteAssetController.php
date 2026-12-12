@@ -11,15 +11,16 @@
 
 namespace HuseyinFiliz\Rewind\Http\Controller\Admin;
 
+use Flarum\Foundation\ValidationException;
 use Flarum\Http\RequestUtil;
 use HuseyinFiliz\Rewind\Template\Exception\InvalidTemplateException;
 use HuseyinFiliz\Rewind\Template\Exception\TemplateNotFoundException;
 use HuseyinFiliz\Rewind\Template\RewindAssetManager;
-use Laminas\Diactoros\Response\JsonResponse;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Laminas\Diactoros\Response\EmptyResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use Throwable;
 
 class DeleteAssetController implements RequestHandlerInterface
 {
@@ -30,10 +31,7 @@ class DeleteAssetController implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $actor = RequestUtil::getActor($request);
-        if (! $actor->isAdmin()) {
-            return new JsonResponse(['error' => 'Permission denied.'], 403);
-        }
+        RequestUtil::getActor($request)->assertAdmin();
 
         $routeParams = (array) $request->getAttribute('routeParameters', []);
         $filename = (string) ($routeParams['filename'] ?? '');
@@ -41,21 +39,11 @@ class DeleteAssetController implements RequestHandlerInterface
         try {
             $this->assetManager->deleteAsset($filename);
 
-            return new JsonResponse([
-                'success' => true,
-            ]);
+            return new EmptyResponse(204);
         } catch (InvalidTemplateException $e) {
-            return new JsonResponse([
-                'error' => $e->getMessage(),
-            ], 400);
+            throw new ValidationException(['filename' => $e->getMessage()]);
         } catch (TemplateNotFoundException $e) {
-            return new JsonResponse([
-                'error' => $e->getMessage(),
-            ], 404);
-        } catch (Throwable $e) {
-            return new JsonResponse([
-                'error' => 'Failed to delete asset: '.$e->getMessage(),
-            ], 500);
+            throw new ModelNotFoundException($e->getMessage());
         }
     }
 }
