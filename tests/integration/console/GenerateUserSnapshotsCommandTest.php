@@ -75,4 +75,27 @@ class GenerateUserSnapshotsCommandTest extends TestCase
         $aliceSnapshot = RewindSnapshot::where('year', 2025)->where('user_id', 3)->first();
         $this->assertNotNull($aliceSnapshot);
     }
+
+    /** @test */
+    public function command_preserves_visibility_when_regenerating()
+    {
+        $this->database()->table('rw_snaps')->insert([
+            'user_id' => 2,
+            'year' => 2025,
+            'data' => json_encode(['post_count' => ['count' => 99]]),
+            'is_public' => true,
+        ]);
+
+        /** @var GenerateUserSnapshotsCommand $command */
+        $command = $this->app()->getContainer()->make(GenerateUserSnapshotsCommand::class);
+        $tester = new CommandTester($command);
+
+        $exitCode = $tester->execute(['year' => 2025, '--user' => '2', '--force' => true]);
+
+        $this->assertEquals(0, $exitCode);
+
+        $snapshot = RewindSnapshot::where('year', 2025)->where('user_id', 2)->firstOrFail();
+        $this->assertTrue((bool) $snapshot->is_public);
+        $this->assertEquals(1, $snapshot->data['post_count']['count'] ?? null);
+    }
 }

@@ -11,14 +11,14 @@
 
 namespace HuseyinFiliz\Rewind\Console;
 
-use Carbon\Carbon;
 use Flarum\Console\AbstractCommand;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Flarum\User\Exception\PermissionDeniedException;
 use Flarum\User\User;
 use HuseyinFiliz\Rewind\Metric\MetricRegistry;
-use HuseyinFiliz\Rewind\Model\CommunitySnapshot;
 use HuseyinFiliz\Rewind\Model\RewindSnapshot;
 use HuseyinFiliz\Rewind\RewindYear;
+use HuseyinFiliz\Rewind\UserSnapshotGenerator;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -28,10 +28,12 @@ class GenerateUserSnapshotsCommand extends AbstractCommand
     public function __construct(
         protected MetricRegistry $metricRegistry,
         protected SettingsRepositoryInterface $settings,
-        protected ?RewindYear $years = null
+        protected ?RewindYear $years = null,
+        protected ?UserSnapshotGenerator $generator = null,
     ) {
         parent::__construct();
         $this->years = $this->years ?? resolve(RewindYear::class);
+        $this->generator = $this->generator ?? resolve(UserSnapshotGenerator::class);
     }
 
     protected function configure(): void
@@ -98,52 +100,19 @@ class GenerateUserSnapshotsCommand extends AbstractCommand
 
         $this->info("Generating rewind snapshots for {$totalUsers} user(s) (Year: {$year})...");
 
-        // Prepare community averages if enabled
-        $communityAvg = null;
-        if ($this->settings->get('huseyinfiliz-rewind.community_comparison_enabled')) {
-            $communitySnapshot = CommunitySnapshot::where('year', $year)->first();
-            if ($communitySnapshot && $communitySnapshot->data) {
-                $cd = $communitySnapshot->data;
-                $memberCount = $cd['active_members']['count'] ?? ($cd['new_users']['count'] ?? 0);
-                if ($memberCount > 0) {
-                    $totalPosts = $cd['total_posts']['count'] ?? 0;
-                    $totalDiscussions = $cd['total_discussions']['count'] ?? 0;
-                    $totalWords = $cd['total_words']['total_words'] ?? 0;
-
-                    $communityAvg = [
-                        'posts' => round($totalPosts / $memberCount, 1),
-                        'discussions' => round($totalDiscussions / $memberCount, 1),
-                        'words' => round($totalWords / $memberCount),
-                    ];
-                }
-            }
-        }
-
-        $defaultPublic = (bool) $this->settings->get('huseyinfiliz-rewind.default_public', false);
         $progressBar = new ProgressBar($this->output, $totalUsers);
         $progressBar->start();
 
         $processed = 0;
-        $query->chunk(100, function ($users) use ($year, $communityAvg, $defaultPublic, $progressBar, &$processed) {
+        $query->chunkById(100, function ($users) use ($year, $force, $progressBar, &$processed) {
             foreach ($users as $user) {
-                $data = $this->metricRegistry->compute($user, $year);
-
-                if ($communityAvg !== null) {
-                    $data['_community_avg'] = $communityAvg;
+                try {
+                    $this->generator->generate($user, $year, $force, false);
+                    $processed++;
+                } catch (PermissionDeniedException) {
+                    // Snapshot was created concurrently while skipping existing snapshots.
                 }
 
-                $existing = RewindSnapshot::where('user_id', $user->id)->where('year', $year)->first();
-
-                RewindSnapshot::updateOrCreate(
-                    ['user_id' => $user->id, 'year' => $year],
-                    [
-                        'data' => $data,
-                        'generated_at' => Carbon::now(),
-                        'is_public' => $existing ? $existing->is_public : $defaultPublic,
-                    ]
-                );
-
-                $processed++;
                 $progressBar->advance();
             }
         });
