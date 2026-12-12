@@ -3,6 +3,7 @@
 namespace HuseyinFiliz\Rewind\Tests\integration\api;
 
 use Carbon\Carbon;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 
@@ -349,7 +350,7 @@ class GenerateSnapshotTest extends TestCase
     public function locked_year_blocks_generation_and_regeneration_but_allows_visibility_toggle()
     {
         $this->generateAs(2);
-        $this->setting('huseyinfiliz-rewind.locked_years', json_encode([2025]));
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('huseyinfiliz-rewind.locked_years', json_encode([2025]));
 
         $genResponse = $this->send(
             $this->request('POST', '/api/rw-snaps/generate', ['authenticatedAs' => 4])

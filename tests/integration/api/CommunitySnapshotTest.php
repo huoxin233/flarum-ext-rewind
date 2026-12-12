@@ -179,6 +179,8 @@ class CommunitySnapshotTest extends TestCase
     /** @test */
     public function timezone_shifts_community_year_boundaries_and_histograms()
     {
+        $this->setting('huseyinfiliz-rewind.timezone', 'Asia/Kuala_Lumpur');
+
         $this->database()->table('posts')->insert([
             'id' => 5,
             'discussion_id' => 1,
@@ -188,8 +190,6 @@ class CommunitySnapshotTest extends TestCase
             'created_at' => '2024-12-31 18:00:00',
             'content' => '<t><p>Late UTC post on New Year in Kuala Lumpur</p></t>',
         ]);
-
-        $this->setting('huseyinfiliz-rewind.timezone', 'Asia/Kuala_Lumpur');
 
         $response = $this->send(
             $this->request('POST', '/api/rw-community/generate', ['authenticatedAs' => 1])
