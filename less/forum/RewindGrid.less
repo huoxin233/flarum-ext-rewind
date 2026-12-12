@@ -18,6 +18,10 @@
     border: 1px solid var(--control-bg);
     border-radius: 12px;
 
+    &:focus-within {
+      z-index: 10;
+    }
+
     &--generate {
       border-style: dashed;
       border-color: var(--primary-color);
@@ -29,8 +33,11 @@
     }
 
     &--locked {
-      opacity: 0.6;
       cursor: default;
+
+      .RewindGrid-cardLink {
+        opacity: 0.6;
+      }
     }
   }
 
