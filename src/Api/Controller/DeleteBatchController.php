@@ -24,7 +24,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 class DeleteBatchController implements RequestHandlerInterface
 {
     public function __construct(
-        protected ?RewindYear $years = null,
+        protected RewindYear $years,
     ) {
     }
 
@@ -45,7 +45,7 @@ class DeleteBatchController implements RequestHandlerInterface
             throw new ValidationException(['year' => 'Year must be between 2000 and 2100.']);
         }
 
-        $this->years?->assertUnlocked($year);
+        $this->years->assertUnlocked($year);
 
         $query = RewindSnapshot::where('year', $year);
 

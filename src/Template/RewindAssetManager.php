@@ -32,6 +32,20 @@ class RewindAssetManager
         'image/gif',
         'image/webp',
     ];
+    private const EXTENSION_IMAGE_TYPES = [
+        'png' => [IMAGETYPE_PNG],
+        'jpg' => [IMAGETYPE_JPEG],
+        'jpeg' => [IMAGETYPE_JPEG],
+        'gif' => [IMAGETYPE_GIF],
+        'webp' => [IMAGETYPE_WEBP],
+    ];
+    private const EXTENSION_MIME_TYPES = [
+        'png' => ['image/png'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'gif' => ['image/gif'],
+        'webp' => ['image/webp'],
+    ];
 
     public function __construct(
         protected FilesystemFactory $filesystem,
@@ -110,10 +124,17 @@ class RewindAssetManager
             throw new InvalidTemplateException('Image size must be between 1 byte and 5 MB.');
         }
 
+        $imageInfo = @getimagesizefromstring($contents);
+        $allowedTypes = self::EXTENSION_IMAGE_TYPES[$ext] ?? [];
+        if ($imageInfo === false || ! isset($imageInfo[2]) || ! in_array($imageInfo[2], $allowedTypes, true)) {
+            throw new InvalidTemplateException('Invalid or mismatched image file contents.');
+        }
+
         if (class_exists(\finfo::class)) {
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
             $mime = $finfo->buffer($contents);
-            if (! in_array($mime, self::ALLOWED_MIME_TYPES, true)) {
+            $allowedMimes = self::EXTENSION_MIME_TYPES[$ext] ?? self::ALLOWED_MIME_TYPES;
+            if (! in_array($mime, $allowedMimes, true)) {
                 throw new InvalidTemplateException('Invalid image file contents. Allowed formats: PNG, JPG, GIF, WEBP.');
             }
         }

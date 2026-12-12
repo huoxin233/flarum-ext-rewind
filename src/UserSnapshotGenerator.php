@@ -17,13 +17,13 @@ class UserSnapshotGenerator
         protected MetricRegistry $metrics,
         protected SettingsRepositoryInterface $settings,
         protected GenerationLock $locks,
-        protected ?RewindYear $years = null,
+        protected RewindYear $years,
     ) {
     }
 
     public function generate(User $user, int $year, bool $regenerate = true, bool $rateLimit = false): RewindSnapshot
     {
-        $this->years?->assertUnlocked($year);
+        $this->years->assertUnlocked($year);
 
         $lock = $this->locks->acquire('user_'.$user->id);
         try {

@@ -21,7 +21,7 @@ use Psr\Http\Message\ServerRequestInterface;
 class DeleteRewindSnapshotController extends AbstractDeleteController
 {
     public function __construct(
-        protected ?RewindYear $years = null,
+        protected RewindYear $years,
     ) {
     }
 
@@ -33,7 +33,7 @@ class DeleteRewindSnapshotController extends AbstractDeleteController
         $id = Arr::get($request->getQueryParams(), 'id');
         $snapshot = RewindSnapshot::findOrFail($id);
 
-        $this->years?->assertUnlocked((int) $snapshot->year);
+        $this->years->assertUnlocked((int) $snapshot->year);
 
         $snapshot->delete();
     }

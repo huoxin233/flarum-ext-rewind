@@ -152,12 +152,16 @@ class AssetManagementTest extends TestCase
         );
         $this->assertEquals(400, $svgResponse->getStatusCode());
 
-        if (class_exists(\finfo::class)) {
-            $fakePngResponse = $this->send(
-                $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
-                    ->withUploadedFiles(['file' => $this->makeUploadedFile('<?php echo 1;', 'shell.png', 'image/png')])
-            );
-            $this->assertEquals(400, $fakePngResponse->getStatusCode());
-        }
+        $fakePngResponse = $this->send(
+            $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withUploadedFiles(['file' => $this->makeUploadedFile('<?php echo 1;', 'shell.png', 'image/png')])
+        );
+        $this->assertEquals(400, $fakePngResponse->getStatusCode());
+
+        $mismatchedExtResponse = $this->send(
+            $this->request('POST', '/api/rewind-assets', ['authenticatedAs' => 1])
+                ->withUploadedFiles(['file' => $this->makeUploadedFile($this->tinyPngBytes(), 'actually-png.jpg', 'image/jpeg')])
+        );
+        $this->assertEquals(400, $mismatchedExtResponse->getStatusCode());
     }
 }
